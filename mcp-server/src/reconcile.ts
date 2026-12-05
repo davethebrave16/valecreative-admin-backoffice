@@ -10,6 +10,7 @@ import { getBucket, getDb } from './firebase.js'
 //
 //   npm run reconcile            dry run: report only
 //   npm run reconcile -- --write append the matches to the mapping file
+//   add --verbose to also print every match
 
 const objectPath = (downloadUrl: unknown): string | undefined => {
 	if (typeof downloadUrl !== 'string') return undefined
@@ -96,7 +97,11 @@ const main = async (): Promise<void> => {
 	console.log(`Still new (no match):    ${driveImages.length - matchedDriveFiles.size - withoutMd5}`)
 	console.log(`Already in mapping file: ${matches.length - fresh.length}`)
 	console.log(`To ${write ? 'write' : 'write with --write'}:${' '.repeat(write ? 14 : 3)}${fresh.length}`)
-	if (lines.length > 0) console.log(`\nMatches:\n${lines.join('\n')}`)
+	if (process.argv.includes('--verbose') && lines.length > 0) console.log(`\nMatches:\n${lines.join('\n')}`)
+	const unmatched = driveImages.filter((image) => image.md5 && !matchedDriveFiles.has(image.id))
+	if (unmatched.length > 0) {
+		console.log(`\nNew (no content match in Storage):\n${unmatched.map((i) => `  ${i.name}  (${i.id})`).join('\n')}`)
+	}
 
 	if (write) {
 		const written = appendDriveImports(config, matches)
