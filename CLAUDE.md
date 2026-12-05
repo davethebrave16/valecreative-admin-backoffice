@@ -140,7 +140,7 @@ The sidebar auto-populates with navigation links as `<Resource>` components are 
 - `flattenRefs` converts DocumentReferences to string IDs on read
 - Auto-timestamps: `createdAt` + `createdByAdmin` on create; `updatedAt` + `updatedByAdmin` on update
 - `uid` field: if present, uses `setDoc` with custom ID; otherwise `addDoc` for auto-ID
-- **Storage cleanup on delete**: `delete` and `deleteMany` automatically remove Firebase Storage files for `series` (cover image), `artworks` (cover image + entire gallery subcollection), `gallery` (individual image), and `contents` (optional image). Cleanup is best-effort — a storage failure does not roll back the Firestore delete. Uses `utils/storageUtils.ts`.
+- **Storage cleanup on delete**: `delete` and `deleteMany` automatically remove Firebase Storage files for `artworks` (cover image + entire gallery subcollection), `gallery` (individual image), and `contents` (optional image). Cleanup is best-effort — a storage failure does not roll back the Firestore delete. Uses `utils/storageUtils.ts`.
 - **`applyGalleryPositionSort`** (artworks only): after the Firestore query for `getList` returns, if `resource === 'artworks'` and the sort is the default (`field` absent or `'createdAt'`, `order !== 'ASC'`), the result array gets an additional client-side sort by `galleryPosition` ascending (`?? Infinity`, so artworks without it sort to the end and unpopulated data produces no reordering — stable no-op). Any explicit column-header sort (`title`, `year`, etc.) or explicit `ASC` on `createdAt` bypasses this entirely. This is what lets the drag-order set in the "Sort" modal (see [Artwork Ordering](#artwork-ordering-gallerypositionfeaturedposition)) actually affect `ArtworkList`'s default view without adding a Firestore index or changing the underlying query.
 
 ### Dashboard Stats
@@ -275,7 +275,7 @@ Use `src/resources/techniques/` as the reference pattern; for the slug field use
 
 ### Image patterns
 
-For a **single cover image** (e.g. `series.coverImage`, `artworks.coverImage`) use `ImageUploadInput` from `src/components/ImageUploadInput.tsx`.
+For a **single cover image** (e.g. `artworks.coverImage`, `contents.image`) use `ImageUploadInput` from `src/components/ImageUploadInput.tsx`.
 
 For a **gallery subcollection** (e.g. `artworks/{id}/gallery`) see `src/resources/artworks/GalleryTab.tsx` (uploads use `galleryFileName` + `IMAGE_UPLOAD_METADATA`; default alt = artwork title, but it's editable afterward — see below). It uses `useGetList` / `useCreate` / `useUpdate` / `useDelete` with `meta: { parentResource: 'artworks', parentId: record.id }` to route through the generic dataProvider subcollection support. The Show view uses `TabbedShowLayout` to separate the Details and Gallery tabs.
 
