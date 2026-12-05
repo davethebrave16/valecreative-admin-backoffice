@@ -1,0 +1,128 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, isAbsolute, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { z } from 'zod'
+
+// mcp-server/ — src/ and dist/ are both one level below it
+const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const REPO_ROOT = resolve(PACKAGE_ROOT, '..')
+
+const booleanString = z
+	.enum(['true', 'false'])
+	.default('false')
+	.transform((value) => value === 'true')
+
+const url = z.string().url().transform((value) => value.replace(/\/+$/, ''))
+
+const schema = z.object({
+	FIREBASE_PROJECT_ID: z.string().min(1),
+	FIREBASE_STORAGE_BUCKET: z.string().min(1),
+	DRIVE_FOLDER_ID: z.string().min(1),
+	BACKOFFICE_BASE_URL: url,
+	SITE_BASE_URL: url.default('https://valentinadamiano.it'),
+	AUDIT_LOG_PATH: z.string().min(1).default('./audit-log.jsonl'),
+	ASSISTANT_ADMIN_ID: z.string().min(1).default('claude-assistant'),
+	DRY_RUN: booleanString,
+	GOOGLE_APPLICATION_CREDENTIALS: z.string().optional(),
+	FIRESTORE_EMULATOR_HOST: z.string().optional(),
+	FIREBASE_STORAGE_EMULATOR_HOST: z.string().optional(),
+})
+
+export interface Config {
+	projectId: string
+	storageBucket: string
+	driveFolderId: string
+	backofficeBaseUrl: string
+	siteBaseUrl: string
+	auditLogPath: string
+	assistantAdminId: string
+	dryRun: boolean
+	credentialsPath: string | undefined
+	usesEmulator: boolean
+}
+
+export class ConfigError extends Error {
+	readonly problems: string[]
+
+	constructor(problems: string[]) {
+		super(`Invalid configuration:\n${problems.map((p) => `  - ${p}`).join('\n')}`)
+		this.problems = problems
+		this.name = 'ConfigError'
+	}
+}
+
+const isInside = (parent: string, child: string): boolean => {
+	const rel = relative(parent, child)
+	return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
+}
+
+// Loads mcp-server/.env (if present) without overriding variables already set by the MCP client.
+const loadEnvFile = (): void => {
+	const envPath = resolve(PACKAGE_ROOT, '.env')
+	if (!existsSync(envPath)) return
+	const original = { ...process.env }
+	process.loadEnvFile(envPath)
+	// process.loadEnvFile never overrides existing variables, so this is only a safety net.
+	for (const [key, value] of Object.entries(original)) if (value !== undefined) process.env[key] = value
+}
+
+export const loadConfig = (): Config => {
+	loadEnvFile()
+	const parsed = schema.safeParse(process.env)
+	const problems: string[] = []
+
+	if (!parsed.success) {
+		for (const issue of parsed.error.issues) {
+			const key = issue.path.join('.')
+			problems.push(issue.code === 'invalid_type' && issue.input === undefined ? `${key} is missing` : `${key}: ${issue.message}`)
+		}
+	}
+
+	const env = parsed.success ? parsed.data : undefined
+	const usesEmulator = Boolean(process.env.FIRESTORE_EMULATOR_HOST)
+
+	// Credentials: required against real Firebase, optional with the emulators.
+	const credentialsPath = process.env.GOOGLE_APPLICATION_CREDENTIALS
+		? resolve(process.env.GOOGLE_APPLICATION_CREDENTIALS)
+		: undefined
+	if (!usesEmulator) {
+		if (!credentialsPath) {
+			problems.push('GOOGLE_APPLICATION_CREDENTIALS is missing (path to the assistant’s service account key, outside the repo)')
+		} else if (!existsSync(credentialsPath)) {
+			problems.push(`GOOGLE_APPLICATION_CREDENTIALS points to a file that does not exist: ${credentialsPath}`)
+		} else {
+			if (isInside(REPO_ROOT, credentialsPath)) {
+				problems.push('GOOGLE_APPLICATION_CREDENTIALS must be outside the repository (a key inside the repo risks being committed)')
+			}
+			if (/google-sa-key-prod\.json$/.test(credentialsPath)) {
+				problems.push('GOOGLE_APPLICATION_CREDENTIALS is the scripts/CI production key: the assistant must use its own dedicated service account')
+			}
+			try {
+				const key = JSON.parse(readFileSync(credentialsPath, 'utf8')) as { type?: string; client_email?: string }
+				if (key.type !== 'service_account' || !key.client_email) {
+					problems.push('GOOGLE_APPLICATION_CREDENTIALS is not a service account key file')
+				}
+			} catch {
+				problems.push('GOOGLE_APPLICATION_CREDENTIALS is not valid JSON')
+			}
+		}
+	}
+
+	if (problems.length > 0 || !env) throw new ConfigError(problems)
+
+	return {
+		projectId: env.FIREBASE_PROJECT_ID,
+		storageBucket: env.FIREBASE_STORAGE_BUCKET,
+		driveFolderId: env.DRIVE_FOLDER_ID,
+		backofficeBaseUrl: env.BACKOFFICE_BASE_URL,
+		siteBaseUrl: env.SITE_BASE_URL,
+		auditLogPath: resolve(PACKAGE_ROOT, env.AUDIT_LOG_PATH),
+		assistantAdminId: env.ASSISTANT_ADMIN_ID,
+		dryRun: env.DRY_RUN,
+		credentialsPath,
+		usesEmulator,
+	}
+}
+
+// Dry run is on when the server is started with DRY_RUN=true or when the single call asks for it.
+export const isDryRun = (config: Config, perCall?: boolean): boolean => config.dryRun || perCall === true

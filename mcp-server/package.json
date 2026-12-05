@@ -1,0 +1,28 @@
+{
+	"name": "valecreative-mcp-server",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"description": "Local stdio MCP server for the ValeCreative Assistant (artworks and series).",
+	"engines": {
+		"node": ">=22"
+	},
+	"scripts": {
+		"typecheck": "tsc --noEmit",
+		"build": "npm run typecheck && node build.mjs",
+		"start": "node dist/index.js",
+		"check": "node dist/index.js --check",
+		"test:smoke": "esbuild test/backoffice-imports.smoke.ts --bundle --platform=node --format=esm --packages=external --alias:@backoffice/utils=../src/utils --alias:@backoffice/types=../src/types/index.ts --outfile=dist-test/smoke.mjs --log-level=warning && node dist-test/smoke.mjs"
+	},
+	"dependencies": {
+		"@modelcontextprotocol/sdk": "^1.32.2",
+		"firebase-admin": "^14.5.1",
+		"googleapis": "^191.0.0",
+		"zod": "^4.6.7"
+	},
+	"devDependencies": {
+		"@types/node": "^22.0.0",
+		"esbuild": "^0.28.2",
+		"typescript": "~5.8.3"
+	}
+}
