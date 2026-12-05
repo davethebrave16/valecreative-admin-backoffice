@@ -45,6 +45,8 @@ valecreative-admin-backoffice/
 │   │   ├── drive.ts            # Drive API client (same service account)
 │   │   ├── errors.ts           # ToolRefusal type + codes (see §5)
 │   │   ├── audit.ts            # local JSONL audit log
+│   │   ├── driveImports.ts     # persistent Drive file → artwork map (outside the repo), see Q3
+│   │   ├── reconcile.ts        # CLI: `npm run reconcile` (dry run by default)
 │   │   ├── tools/
 │   │   │   ├── taxonomies.ts
 │   │   │   ├── drive.ts
@@ -93,7 +95,7 @@ Stop after Phase 0 and wait for David's review of the audit.
   - Firestore: read/write on the project (`roles/datastore.user`).
   - Storage: object create/read on the bucket only (`roles/storage.objectCreator` + `roles/storage.objectViewer`, or `objectAdmin` scoped to the bucket if overwrite is needed).
   - Drive: no IAM role; the Drive folder is **shared with the service account email as Viewer**.
-- **Config** (`mcp-server/.env`, gitignored, with `.env.example`): `FIREBASE_PROJECT_ID`, `FIREBASE_STORAGE_BUCKET`, `DRIVE_FOLDER_ID` (current folder: `1Lz3iICg4xX2VOLKlpOqA6YmPV4PY5SvA`), `BACKOFFICE_BASE_URL`, `AUDIT_LOG_PATH`, `DRY_RUN` (default `false`).
+- **Config** (`mcp-server/.env`, gitignored, with `.env.example`): `FIREBASE_PROJECT_ID`, `FIREBASE_STORAGE_BUCKET`, `DRIVE_FOLDER_ID` (current folder: `1Lz3iICg4xX2VOLKlpOqA6YmPV4PY5SvA`), `BACKOFFICE_BASE_URL`, `AUDIT_LOG_PATH`, `DRIVE_IMPORTS_PATH` (default `~/.config/valecreative/drive-imports.jsonl`, must be outside the repo), `DRY_RUN` (default `false`). Optional with defaults: `SITE_BASE_URL`, `ASSISTANT_ADMIN_ID`.
 - Config is validated at startup; a missing value stops the server with a clear message.
 - **Dry run**: when `DRY_RUN=true` (or a per-call `dryRun: true`), write tools validate and return exactly what they *would* write, without writing anything.
 - **Audit log**: every write appends a JSONL line (timestamp, tool, input, document ids, Storage paths, result). No personal data is involved, but never log credentials.
@@ -107,7 +109,8 @@ Stop after Phase 0 and wait for David's review of the audit.
 | `find_artwork` | `query` (title or slug), optional filters | matching artworks with id, slug, title IT/EN, series, visibility status, backoffice URL |
 | `get_artwork` | `id` or `slug` | full document + images + backoffice URL |
 | `get_series` | `id` or `slug` | series document + linked artworks (in site order: year asc, then title) + featured artwork + listable status |
-| `list_drive_images` | optional `onlyNew` (default `true`) | Drive files in the folder (id, name, mimeType, size, modifiedTime, thumbnail link). With `onlyNew`, excludes files already imported (match on a stored `driveFileId` if added — see Q3 — otherwise on normalized file name vs existing slugs, flagged as a heuristic) |
+| `list_drive_images` | optional `onlyNew` (default `true`) | Drive files in the folder (id, name, mimeType, size, modifiedTime, thumbnail link). With `onlyNew`, files already imported are moved to a `skipped` list with the reason (nothing hidden silently). "Imported" = (1) the local import map (`DRIVE_IMPORTS_PATH`, reliable: built by content checksum via `npm run reconcile` and appended by every import), (2) a name heuristic (slugified file name equals an artwork slug, flagged as a heuristic). See Q3. |
+| `preview_drive_image` | `driveFileId` | ONE image as an MCP image block (EXIF-rotated with `sharp.rotate()`, long side 1024 px, JPEG q80) plus a text block with original/preview size. Preview only, writes nothing. Refuses files outside the configured folder, non-images, files over 80 MB, and files `sharp` cannot decode (`VALIDATION_FAILED`). One image per call, by design. |
 
 ### Phase 4 — Artwork write tools
 
@@ -127,7 +130,7 @@ Stop after Phase 0 and wait for David's review of the audit.
 
 | Tool | Behaviour |
 |---|---|
-| `import_image_from_drive` | Input: `driveFileId`, `resourceType` (`artworks`), `slug`, `role` (`cover` / `gallery` + position), `alt`, `altEn?`. Downloads the file, computes width/height and blurhash **exactly as the backoffice does**, builds the Storage path with the shared `imageFileName.ts`, uploads with the same metadata (`Cache-Control` immutable, content type), returns the `ImageObject`. Does not touch Firestore. |
+| `import_image_from_drive` | Input: `driveFileId`, `resourceType` (`artworks`), `slug`, `role` (`cover` / `gallery` + position), `alt`, `altEn?`. Downloads the file, computes width/height and blurhash **exactly as the backoffice does**, builds the Storage path with the shared `imageFileName.ts`, uploads with the same metadata (`Cache-Control` immutable, content type), returns the `ImageObject`. Does not touch Firestore. On success it appends a record (`driveFileId`, `artworkId` if known, `role`, `storagePath`, `source: "import"`) to the import map (`DRIVE_IMPORTS_PATH`) and to the audit log. |
 | `create_artwork` | Validates with zod schemas built from shared types/enums; checks slug pattern (`^[a-z0-9]+(?:-[a-z0-9]+)*$`) and **slug uniqueness** across artworks; resolves `seriesId` to a `DocumentReference`; applies the same defaults as the backoffice create (from Phase 0). Optional fields left empty are **omitted**, never saved as `""`. Returns id + backoffice URL. |
 | `update_artwork` | Partial update. Same validation. Enforces D7 (slug rule). If `seriesId` changes and the artwork was already in another series, the change is applied only with `confirmMoveFromSeries: true`; otherwise returns `NEEDS_CONFIRMATION` with the current series name. |
 | `attach_artwork_image` | Adds an imported `ImageObject` as cover or gallery image on an artwork (gallery position 1-based, consistent with file naming). Replacing an existing cover returns `NEEDS_CONFIRMATION` and mentions the known orphan-folder limitation (`normalize_data.py cleanup-old-files --orphans`). |
@@ -224,7 +227,7 @@ Refusal or confirmation needed:
 
 - **Q1 — Artwork visibility.** If artworks have no clear `published` flag, D7 is enforced as: slug immutable after creation, for every artwork. Confirm with the audit.
 - **Q2 — Audit trail in Firestore.** Add optional `createdBy`/`updatedBy: "assistant"` fields? This changes the schema contract (`resources.ts` ↔ site `types.ts`). Default: **no**, local JSONL log only.
-- **Q3 — Tracking imported Drive files.** Store `driveFileId` on the artwork (schema change, same caveat as Q2), or keep a local mapping file, or move imported files to a `caricate/` subfolder (needs Drive write access). Default: local mapping in the audit log + name heuristic.
+- **Q3 — Tracking imported Drive files.** **Closed (see §9):** local import map + content reconciliation, no schema change.
 - **Q4 — Drive file names.** Today David renames files before upload. With the server, Storage names are derived from the slug, so renaming in Drive is no longer needed. Confirm.
 
 ## 7. Phase 0 audit — findings (2026-12-05, read-only, done by Claude in chat)
@@ -268,3 +271,11 @@ Source: `valecreative-admin-backoffice` @ `102c8e9`, `valecreative-site` `fetchC
 - Slug changes on published content, deletions and publishing are impossible through the tools, and each refusal explains why and what to do.
 - Records created by the assistant are indistinguishable from those created in the backoffice (parity test green), and the public site builds without errors.
 - Backoffice behaviour and Python parity tests unchanged.
+
+## 9. Changes after Phase 3 (2026-12-05)
+
+- **Q3 closed — import map by content.** The backoffice uploads original bytes unchanged, so a Drive file's `md5Checksum` equals the `md5Hash` of the Storage object created from it. `npm run reconcile` (CLI, **not** an MCP tool, **dry run by default**; `-- --write` persists) lists Drive images and Storage objects under `artworks/` (metadata only, no downloads), keeps only objects referenced by a document (cover `coverImage.original`, gallery docs `original`; orphan folders ignored), matches by md5 and appends `{ driveFileId, artworkId, role, storagePath, md5, source: "reconcile", recordedAt }` lines to `DRIVE_IMPORTS_PATH` (JSONL, outside the repo, append-only, idempotent on `driveFileId + storagePath`). Phase 4 imports append to the same file with `source: "import"`. Files edited before upload (e.g. Lightroom exports) do not match: they stay "new" and the skill lets David choose. First dry run on production: 167 Drive images, 138 matched (140 Storage objects, two images used twice), 29 new.
+- **Admin e-mails never leave the server.** `createdByAdmin` / `updatedByAdmin` are stripped from **all** tool output (read tools now, write tools and their echoed documents in Phases 4–5). Tools expose only `createdByAssistant: boolean` (`createdByAdmin === ASSISTANT_ADMIN_ID`). The values are still written to Firestore as in F4.
+- **Previews.** `preview_drive_image` added to Phase 3 (see its row) so the skill can look at an image before proposing texts. `sharp` is now a dependency (native, kept external in the bundle).
+- **Build.** `tsc --noEmit` type-checks, `esbuild` bundles our code (`dist/index.js`, `dist/reconcile.js`); npm dependencies stay external.
+- **Phase 4 reminder.** Uploads must set `firebaseStorageDownloadTokens` (see the note in Phase 4), and the skill must always let David choose among new Drive images: with 29 of 167 unmatched, no batch is assumed.

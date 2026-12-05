@@ -3,6 +3,10 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { ConfigError, loadConfig, type Config } from './config.js'
 import { checkDriveFolder } from './drive.js'
 import { getBucket, getDb } from './firebase.js'
+import { registerArtworkReadTools } from './tools/artworks.js'
+import { registerDriveTools } from './tools/drive.js'
+import { registerSeriesReadTools } from './tools/series.js'
+import { registerTaxonomyTools } from './tools/taxonomies.js'
 
 const SERVER_NAME = 'valecreative-assistant'
 const SERVER_VERSION = '0.1.0'
@@ -21,8 +25,9 @@ const runCheck = async (config: Config): Promise<void> => {
 	await getDb(config).collection('artworks').limit(1).get()
 	console.error('Firestore: OK')
 
-	const [exists] = await getBucket(config).exists()
-	if (!exists) throw new Error(`Storage bucket ${config.storageBucket} not found or not accessible`)
+	// Listing needs only storage.objects.list (objectViewer); bucket.exists() would need storage.buckets.get,
+	// which the least-privilege roles deliberately do not grant.
+	await getBucket(config).getFiles({ maxResults: 1, autoPaginate: false })
 	console.error('Storage: OK')
 
 	if (config.usesEmulator) console.error('Drive: skipped (emulator mode)')
@@ -39,7 +44,11 @@ const main = async (): Promise<void> => {
 
 	const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION })
 
-	// Tools are registered here from Phase 3 on (tools/taxonomies.ts, drive.ts, artworks.ts, images.ts, series.ts).
+	// Phase 3: read tools only. Write tools (artworks, images, series) arrive in Phases 4–5.
+	registerTaxonomyTools(server, config)
+	registerArtworkReadTools(server, config)
+	registerSeriesReadTools(server, config)
+	registerDriveTools(server, config)
 	// D6/D8/D10: no publish tool, no delete tool, no generic "write document" tool.
 
 	await server.connect(new StdioServerTransport())

@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { dirname, isAbsolute, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
@@ -21,6 +22,7 @@ const schema = z.object({
 	BACKOFFICE_BASE_URL: url,
 	SITE_BASE_URL: url.default('https://valentinadamiano.it'),
 	AUDIT_LOG_PATH: z.string().min(1).default('./audit-log.jsonl'),
+	DRIVE_IMPORTS_PATH: z.string().min(1).default('~/.config/valecreative/drive-imports.jsonl'),
 	ASSISTANT_ADMIN_ID: z.string().min(1).default('claude-assistant'),
 	DRY_RUN: booleanString,
 	GOOGLE_APPLICATION_CREDENTIALS: z.string().optional(),
@@ -35,6 +37,8 @@ export interface Config {
 	backofficeBaseUrl: string
 	siteBaseUrl: string
 	auditLogPath: string
+	/** Persistent Drive file → artwork mapping (outside the repo). */
+	driveImportsPath: string
 	assistantAdminId: string
 	dryRun: boolean
 	credentialsPath: string | undefined
@@ -108,6 +112,12 @@ export const loadConfig = (): Config => {
 		}
 	}
 
+	// The mapping is personal state that must survive a re-clone and never be committed.
+	if (env) {
+		const importsPath = resolve(env.DRIVE_IMPORTS_PATH.replace(/^~(?=$|\/)/, homedir()))
+		if (isInside(REPO_ROOT, importsPath)) problems.push('DRIVE_IMPORTS_PATH must be outside the repository')
+	}
+
 	if (problems.length > 0 || !env) throw new ConfigError(problems)
 
 	return {
@@ -117,6 +127,7 @@ export const loadConfig = (): Config => {
 		backofficeBaseUrl: env.BACKOFFICE_BASE_URL,
 		siteBaseUrl: env.SITE_BASE_URL,
 		auditLogPath: resolve(PACKAGE_ROOT, env.AUDIT_LOG_PATH),
+		driveImportsPath: resolve(env.DRIVE_IMPORTS_PATH.replace(/^~(?=$|\/)/, homedir())),
 		assistantAdminId: env.ASSISTANT_ADMIN_ID,
 		dryRun: env.DRY_RUN,
 		credentialsPath,

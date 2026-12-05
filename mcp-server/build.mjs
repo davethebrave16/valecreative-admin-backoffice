@@ -10,8 +10,8 @@
 import { build } from 'esbuild'
 
 await build({
-	entryPoints: ['src/index.ts'],
-	outfile: 'dist/index.js',
+	entryPoints: { index: 'src/index.ts', reconcile: 'src/reconcile.ts' },
+	outdir: 'dist',
 	bundle: true,
 	platform: 'node',
 	format: 'esm',

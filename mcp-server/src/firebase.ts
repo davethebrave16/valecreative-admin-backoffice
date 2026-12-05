@@ -1,7 +1,6 @@
-import { applicationDefault, cert, getApps, initializeApp, type App } from 'firebase-admin/app'
+import { applicationDefault, getApps, initializeApp, type App } from 'firebase-admin/app'
 import { getFirestore, type Firestore } from 'firebase-admin/firestore'
 import { getStorage } from 'firebase-admin/storage'
-import { readFileSync } from 'node:fs'
 import type { Config } from './config.js'
 
 let app: App | undefined
@@ -15,10 +14,8 @@ export const getFirebaseApp = (config: Config): App => {
 		initializeApp({
 			projectId: config.projectId,
 			storageBucket: config.storageBucket,
-			credential:
-				config.usesEmulator || !config.credentialsPath
-					? applicationDefault()
-					: cert(JSON.parse(readFileSync(config.credentialsPath, 'utf8'))),
+			// Reads the key file named by GOOGLE_APPLICATION_CREDENTIALS (validated in config.ts).
+			credential: applicationDefault(),
 		})
 	return app
 }
