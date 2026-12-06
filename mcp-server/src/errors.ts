@@ -11,6 +11,8 @@ export type RefusalCode =
 	| 'FEATURED_NOT_IN_SERIES'
 	| 'DRIVE_ACCESS_DENIED'
 	| 'UNSUPPORTED_OPERATION'
+	| 'CONFIRMATION_REQUIRED'
+	| 'UPLOAD_VERIFICATION_FAILED'
 
 export type ConfirmationCode = 'NEEDS_CONFIRMATION'
 
@@ -85,6 +87,14 @@ const DEFAULTS: Record<RefusalCode | ConfirmationCode | WarningCode, Explanation
 	UNSUPPORTED_OPERATION: {
 		reason: 'This operation is outside what the assistant is allowed to do (no deleting, no publishing).',
 		howToProceed: 'Do it yourself in the backoffice.',
+	},
+	CONFIRMATION_REQUIRED: {
+		reason: 'Every write must first be approved by David as an exact recap.',
+		howToProceed: 'Run the tool with dryRun: true, show the recap, and after his OK repeat the call with the confirmationToken.',
+	},
+	UPLOAD_VERIFICATION_FAILED: {
+		reason: 'The image was uploaded but its public download URL does not serve it correctly, so it was not handed out.',
+		howToProceed: 'Do not attach it. Run the import again (the failed upload stays in Storage as an orphan folder).',
 	},
 	NEEDS_CONFIRMATION: {
 		reason: 'This change affects existing content and needs an explicit confirmation.',

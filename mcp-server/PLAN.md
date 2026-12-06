@@ -20,6 +20,7 @@ This plan builds on `valecreative-tech-context.md` (architecture, Firestore mode
 | D8 | **No delete tools.** Not for artworks, series, or Storage files. |
 | D9 | **Every refusal, adjustment, or choice made on David's behalf is explained** with a clear reason, before proceeding. The server returns structured reasons; the skill relays them in plain Italian. |
 | D10 | Domain-specific tools only. No generic "write document" tool. |
+| D11 | **Write gate.** Reads are autonomous. Every write must first show David an **exact recap** (document fields, Storage path, side effects such as series/featured changes) and **wait for his explicit approval**. Enforced **in the server**: every write tool needs a `confirmationToken` returned by the **dry run of the identical arguments** (hash of the normalized payload, expires after `CONFIRMATION_TTL_SECONDS`, default 900 s, kept in memory, **works once**). Missing, unknown, expired or mismatched token → refusal `CONFIRMATION_REQUIRED` with the reason. The real call reuses what the dry run decided (e.g. the exact Storage path). |
 
 ---
 
@@ -114,7 +115,9 @@ Stop after Phase 0 and wait for David's review of the audit.
 
 ### Phase 4 — Artwork write tools
 
-> **Upload metadata and download URL (verified against `firebase-admin` 14.5.1, `lib/storage/index.js`).** `getDownloadURL` from `firebase-admin/storage` does **not** create a token: it reads the file's existing `firebaseStorageDownloadTokens` and throws `no-download-token` if there is none. The browser SDK adds a token on upload; the Admin SDK does not. So every upload must set, together with `Cache-Control` and the content type:
+**Every write tool below is gated by D11**: dry run (`dryRun: true`, always the case when the server runs with `DRY_RUN=true`) returns the recap data, `sideEffects` and a `confirmationToken`; the real call must pass that token with the identical arguments.
+
+> **Upload metadata and download URL (verified against `firebase-admin` 14.5.1, `lib/storage/index.js`). The `getDownloadURL` part is superseded by §12: it failed in production, the URL is now built locally.** `getDownloadURL` from `firebase-admin/storage` does **not** create a token: it reads the file's existing `firebaseStorageDownloadTokens` and throws `no-download-token` if there is none. The browser SDK adds a token on upload; the Admin SDK does not. So every upload must set, together with `Cache-Control` and the content type:
 > ```ts
 > await file.save(bytes, {
 >   resumable: false,
@@ -156,11 +159,11 @@ Written in English (instructions), conversation with David in **Italian**. Conte
 2. **Artwork workflow**:
    1. `list_drive_images` (new only) and show the list.
    2. For each image (or a batch chosen by David), look at the image and propose: title IT/EN, slug, alt IT/EN, description IT/EN, in Valentina's tone (poetic, dreamy, symbolic — see `valecreative-social-playbook.md` and `valecreative-context.md` in the project).
-   3. Ask only what can't be known: dimensions, technique, category, year, availability/origin, price if applicable, series. Pre-fill from the file name when possible and say so.
-   4. Use `list_taxonomies` so only valid values are offered.
+   3. **Always ask, never deduce**: year, origin, availability, price (when for sale), categories, dimensions and support. The title may be pre-filled from the file name (say so). The technique may be *suggested* from the image, as one of the existing techniques, but is always confirmed. Never infer the others from the image, the file name or the Drive date.
+   4. **Always offer the existing options** from `list_taxonomies` (techniques, categories, series) when asking, so only valid values are chosen; resolve names to ids with it.
    5. Check duplicates with `find_artwork`.
-   6. Show a **summary table** and wait for explicit OK.
-   7. Write (dry run first if David asks), then report document ids and backoffice links.
+   6. **Write gate (D11)**: run the dry run of every write, show an **exact recap in Italian** (every document field, the Storage path, side effects such as series/featured changes, and that the artwork goes live at the next Publish) and **wait for an explicit "sì"**. Only then make the real call, passing the `confirmationToken`. One approval covers only what the recap listed: create + import + attach of the *same* artwork may share one recap (later steps still need their own dry run, because their arguments contain the new artwork id and image URL; check it matches the recap), but never chain an unlisted write. If the server was restarted or the token expired, run the dry run again and, if anything differs from the recap, ask again.
+   7. Report document ids and backoffice links.
    8. Remind: review in the backoffice, then press Publish.
 3. **Series workflow**: propose composition (e.g. by technique/year/theme) → David confirms → `create_series` → `set_series_artworks` → propose featured artwork → `set_featured_artwork` → texts IT/EN (short description vs long intro, never mixed) → publish only on explicit request, relaying all warnings.
 4. **Transparency rule (D9)**: whenever a tool returns a refusal, a `NEEDS_CONFIRMATION`, or a warning, or whenever the assistant makes a choice on David's behalf (slug, deduced category, featured artwork, order), state it in one clear sentence with the reason **before** proceeding. Never retry a refused action in another form.
@@ -171,7 +174,7 @@ Written in English (instructions), conversation with David in **Italian**. Conte
 
 - `plugin/.claude-plugin/plugin.json` (name `valecreative-assistant`, description, version).
 - `plugin/.mcp.json` registering the server as a local stdio command (`node <abs path>/mcp-server/dist/index.js`), env from `mcp-server/.env`.
-- `mcp-server/README.md`: service account setup, sharing the Drive folder with the SA email, `.env`, build, install the plugin in Claude Code / Claude desktop, dry-run first run.
+- `mcp-server/README.md`: **keep the write tools (`create_artwork`, `update_artwork`, `import_image_from_drive`, `attach_artwork_image`, and later the series writes) on "ask every time" in Claude's permissions, never "always allow"** (D11 is enforced by the server, this is the second lock); service account setup, sharing the Drive folder with the SA email, `.env`, build, install the plugin in Claude Code / Claude desktop, dry-run first run.
 - Use the `cowork-plugin` / plugin tooling to validate the package if available.
 
 ### Phase 8 — Tests
@@ -218,6 +221,8 @@ Refusal or confirmation needed:
 | `NEEDS_CONFIRMATION` | confirmation | moving an artwork from another series; replacing a cover image |
 | `DRIVE_ACCESS_DENIED` | refusal | folder/file not shared with the service account |
 | `UNSUPPORTED_OPERATION` | refusal | delete, publish, or anything outside scope |
+| `CONFIRMATION_REQUIRED` | refusal | a write without a valid `confirmationToken` from the dry run of the identical arguments (D11) |
+| `UPLOAD_VERIFICATION_FAILED` | refusal | the uploaded image's public download URL does not serve it (status, content-type, size or md5) |
 | `SERIES_EMPTY_ON_PUBLISH` | warning | publishing a series with no artworks |
 | `SERIES_MISSING_EN` | warning | publishing with missing English fields |
 | `FEATURED_REMOVED` | warning | unlinking the featured artwork |
@@ -279,3 +284,29 @@ Source: `valecreative-admin-backoffice` @ `102c8e9`, `valecreative-site` `fetchC
 - **Previews.** `preview_drive_image` added to Phase 3 (see its row) so the skill can look at an image before proposing texts. `sharp` is now a dependency (native, kept external in the bundle).
 - **Build.** `tsc --noEmit` type-checks, `esbuild` bundles our code (`dist/index.js`, `dist/reconcile.js`); npm dependencies stay external.
 - **Phase 4 reminder.** Uploads must set `firebaseStorageDownloadTokens` (see the note in Phase 4), and the skill must always let David choose among new Drive images: with 29 of 167 unmatched, no batch is assumed.
+
+## 10. Phase 4 as built (2026-12-05)
+
+Deviations from the Phase 4 table, all deliberate:
+
+- **`import_image_from_drive` takes `artworkId`, not `slug`.** The gallery path needs the artwork id (`artworks/{artworkId}/gallery/{uuid}/…`), and the file name must come from the artwork's real slug. The artwork must exist (or be a dry-run placeholder, below). `alt` is optional and defaults to the artwork title, like the backoffice. **`altEn` is dropped**: `ImageObject` has a single `alt` (CLAUDE.md). Only JPEG/PNG/WebP, max 100 MB; the downloaded bytes are checked against the Drive md5 before upload.
+- **Dry-run placeholder id.** A dry-run `create_artwork` returns `id: "DRYRUN:<slug>"`. `import_image_from_drive` and `attach_artwork_image` accept it only when they are dry runs too, so the whole create → import → attach flow can be previewed with nothing written. Real writes refuse it.
+- **`DRY_RUN` defaults to `true`** in code and `.env.example` (writes are opt-in). The server-wide switch wins over a per-call `dryRun: false`.
+- **Emulator safety:** `FIRESTORE_EMULATOR_HOST` and `FIREBASE_STORAGE_EMULATOR_HOST` must be set together or not at all (config refuses a mix).
+- **`attach_artwork_image` validates the ImageObject** (alt, width/height, blurHash, ISO date), that `original` is a download URL of OUR bucket in the right place for the role/artwork, and (real writes) that the Storage object exists. Gallery docs mirror `GalleryTab` (`caption: ''`, `captionEn: ''`, ISO-string `uploadedAt`, no `imagePosition`, `createdAt`/`createdByAdmin` stamps).
+- **`update_artwork`** is built as specified, plus: `null`/`""` removes an optional field; leaving a series (move or `seriesId: null`) clears that series' `featuredArtworkId` when it pointed at the artwork, in the same batch, with a `FEATURED_REMOVED` warning (mirrors `SeriesArtworksModal`); a price is refused unless availability is `for_sale`; no-op updates write nothing.
+- **`CACHE_CONTROL`** is duplicated from `storageUtils.ts` (that file imports the client SDK); `npm run test:parity` fails if they diverge.
+- **Tests:** `npm run test:emulator` runs the whole artwork flow (16 checks) against the Firebase emulators (config `firebase.emulators.json`; Drive is read for real, nothing reaches production), `npm run test:unit` runs the import smoke and the metadata parity check.
+
+## 11. Write gate as built (2026-12-05)
+
+- `src/confirmations.ts`: tokens in memory, `sha256(tool + canonical normalized payload)`; `dryRun` and `confirmationToken` are not part of the payload; `normalizePayload` ignores key order and `undefined`. `verifyConfirmation` checks without spending (a transient failure before the write does not burn the token); `spendConfirmation` is called immediately before the write.
+- Dry-run results carry `confirmationToken`, `confirmationExpiresAt` and a `sideEffects` list. `import_image_from_drive` pins the Storage path in the token's context, so the real upload goes to exactly the path in the recap (tested).
+- A restart invalidates all tokens. Practical consequence: after switching `DRY_RUN=false` and restarting, re-run the dry run (per-call `dryRun: true` still works with `DRY_RUN=false`) and compare it with the recap before the real call.
+- A chained flow needs one dry run + one real call **per write**, because the later writes' arguments contain values that exist only after the previous real write (artwork id, image URL).
+- Tests: `npm run test:confirmations` (expiry, single use, mismatch, injected clock) and the emulator flow (missing, mismatched, reused and unknown tokens, exact-path pinning).
+
+## 12. Finding from the first production write (2026-12-06): no `getDownloadURL` (supersedes the Phase 4 note)
+
+The first real `import_image_from_drive` uploaded the object correctly (`storage.objects.create` works) and then failed in `getDownloadURL` from `firebase-admin/storage` with "Permission denied. Please enable Firebase Storage…": that helper calls the Firebase Storage REST API, which needs a permission the least-privilege service account does not have, and the emulators never exercised that call. Decision: keep the account's roles as they are and **do not use `getDownloadURL`**. The tool sets `firebaseStorageDownloadTokens` at upload (as the Phase 4 note says), reads the object metadata back (`storage.objects.get`) to confirm the token was stored, and builds the URL locally in the identical format `https://firebasestorage.googleapis.com/v0/b/{bucket}/o/{encodedPath}?alt=media&token={token}`. A failure after the upload is written to the audit log (`result: "error"`, with the Storage path) and the tool never retries silently. The failed attempt left one orphan object in Storage (cleaned with `normalize_data.py cleanup-old-files --orphans`, which uses a key allowed to delete; the assistant's account cannot delete, by design, D8).
+- **Public-URL check (added the same day, after the first successful production upload).** After the metadata read-back, `import_image_from_drive` fetches the URL it built with an anonymous GET (no credentials, `src/downloadCheck.ts`) and requires HTTP 200, the expected `content-type`, exactly the uploaded byte count and the uploaded md5. Network errors and 5xx get one retry after one second; anything else fails at once. On failure the tool refuses with `UPLOAD_VERIFICATION_FAILED`, does **not** return the image, does not touch the import map, writes an audit entry (`result: "refused"`, with the Storage path) and says the upload stays in Storage as an orphan. Tested by `npm run test:download` (fake fetch: 403, 404, wrong type, wrong size, same-size/different-bytes, retries, no credentials sent) and, for the success path, by the emulator flow. The first real check (curl, same URL) returned 200, `image/jpeg`, 603,740 bytes, md5 equal to the Drive file's.

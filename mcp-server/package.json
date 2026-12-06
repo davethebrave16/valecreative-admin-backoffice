@@ -12,11 +12,17 @@
 		"build": "npm run typecheck && node build.mjs",
 		"start": "node dist/index.js",
 		"check": "node dist/index.js --check",
-		"test:smoke": "esbuild test/backoffice-imports.smoke.ts --bundle --platform=node --format=esm --packages=external --alias:@backoffice/utils=../src/utils --alias:@backoffice/types=../src/types/index.ts --outfile=dist-test/smoke.mjs --log-level=warning && node dist-test/smoke.mjs",
-		"reconcile": "node dist/reconcile.js"
+		"test:smoke": "esbuild test/backoffice-imports.smoke.ts --bundle --platform=node --format=esm --packages=external --alias:@backoffice/utils=../src/utils --alias:@backoffice/types=../src/types/index.ts --outfile=dist-test/backoffice-imports.smoke.mjs --log-level=warning && node dist-test/backoffice-imports.smoke.mjs",
+		"reconcile": "node dist/reconcile.js",
+		"test:emulator": "npm run build && esbuild test/flow.emulator.ts --bundle --platform=node --format=esm --packages=external --alias:@backoffice/utils=../src/utils --alias:@backoffice/types=../src/types/index.ts --outfile=dist-test/flow.mjs --log-level=warning && firebase emulators:exec --only firestore,storage --project demo-valecreative --config firebase.emulators.json 'node dist-test/flow.mjs'",
+		"test:parity": "esbuild test/image-metadata.parity.ts --bundle --platform=node --format=esm --packages=external --alias:@backoffice/utils=../src/utils --alias:@backoffice/types=../src/types/index.ts --outfile=dist-test/image-metadata.parity.mjs --log-level=warning && node dist-test/image-metadata.parity.mjs",
+		"test:unit": "npm run test:smoke && npm run test:parity && npm run test:confirmations && npm run test:download",
+		"test:confirmations": "esbuild test/confirmations.unit.ts --bundle --platform=node --format=esm --packages=external --alias:@backoffice/utils=../src/utils --alias:@backoffice/types=../src/types/index.ts --outfile=dist-test/confirmations.unit.mjs --log-level=warning && node dist-test/confirmations.unit.mjs",
+		"test:download": "esbuild test/downloadCheck.unit.ts --bundle --platform=node --format=esm --packages=external --alias:@backoffice/utils=../src/utils --alias:@backoffice/types=../src/types/index.ts --outfile=dist-test/downloadCheck.unit.mjs --log-level=warning && node dist-test/downloadCheck.unit.mjs"
 	},
 	"dependencies": {
 		"@modelcontextprotocol/sdk": "^1.32.2",
+		"blurhash": "^2.0.5",
 		"firebase-admin": "^14.5.1",
 		"googleapis": "^191.0.0",
 		"sharp": "^0.35.6",

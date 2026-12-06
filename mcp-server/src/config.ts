@@ -8,9 +8,10 @@ import { z } from 'zod'
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const REPO_ROOT = resolve(PACKAGE_ROOT, '..')
 
+// Safe by default: writes stay dry runs until DRY_RUN=false is set explicitly.
 const booleanString = z
 	.enum(['true', 'false'])
-	.default('false')
+	.default('true')
 	.transform((value) => value === 'true')
 
 const url = z.string().url().transform((value) => value.replace(/\/+$/, ''))
@@ -25,6 +26,7 @@ const schema = z.object({
 	DRIVE_IMPORTS_PATH: z.string().min(1).default('~/.config/valecreative/drive-imports.jsonl'),
 	ASSISTANT_ADMIN_ID: z.string().min(1).default('claude-assistant'),
 	DRY_RUN: booleanString,
+	CONFIRMATION_TTL_SECONDS: z.coerce.number().int().min(1).max(86400).default(900),
 	GOOGLE_APPLICATION_CREDENTIALS: z.string().optional(),
 	FIRESTORE_EMULATOR_HOST: z.string().optional(),
 	FIREBASE_STORAGE_EMULATOR_HOST: z.string().optional(),
@@ -41,6 +43,8 @@ export interface Config {
 	driveImportsPath: string
 	assistantAdminId: string
 	dryRun: boolean
+	/** Validity of a write confirmationToken (D11). */
+	confirmationTtlSeconds: number
 	credentialsPath: string | undefined
 	usesEmulator: boolean
 }
@@ -84,6 +88,12 @@ export const loadConfig = (): Config => {
 
 	const env = parsed.success ? parsed.data : undefined
 	const usesEmulator = Boolean(process.env.FIRESTORE_EMULATOR_HOST)
+
+	// Emulators must be all-or-nothing: Firestore on the emulator with Storage on production (or the
+	// reverse) would write real files for fake records.
+	if (Boolean(process.env.FIRESTORE_EMULATOR_HOST) !== Boolean(process.env.FIREBASE_STORAGE_EMULATOR_HOST)) {
+		problems.push('FIRESTORE_EMULATOR_HOST and FIREBASE_STORAGE_EMULATOR_HOST must be set together (or neither)')
+	}
 
 	// Credentials: required against real Firebase, optional with the emulators.
 	const credentialsPath = process.env.GOOGLE_APPLICATION_CREDENTIALS
@@ -130,6 +140,7 @@ export const loadConfig = (): Config => {
 		driveImportsPath: resolve(env.DRIVE_IMPORTS_PATH.replace(/^~(?=$|\/)/, homedir())),
 		assistantAdminId: env.ASSISTANT_ADMIN_ID,
 		dryRun: env.DRY_RUN,
+		confirmationTtlSeconds: env.CONFIRMATION_TTL_SECONDS,
 		credentialsPath,
 		usesEmulator,
 	}
