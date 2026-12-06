@@ -8,6 +8,7 @@
 // `packages: 'external'` marks every bare import as external, so new dependencies are covered
 // automatically; the aliases are resolved first, so @backoffice/* files are still bundled.
 import { build } from 'esbuild'
+import { cpSync, mkdirSync } from 'node:fs'
 
 await build({
 	entryPoints: { index: 'src/index.ts', reconcile: 'src/reconcile.ts' },
@@ -24,3 +25,9 @@ await build({
 	},
 	banner: { js: '#!/usr/bin/env node' },
 })
+
+// The plugin must be self-contained (an installed plugin is copied to a cache and nothing outside its folder is
+// copied), so the same bundle is published into ../plugin/server. Its npm dependencies are declared in
+// ../plugin/package.json (kept equal to this package's by test/plugin-deps.parity.ts).
+mkdirSync('../plugin/server', { recursive: true })
+for (const file of ['index.js', 'index.js.map', 'reconcile.js', 'reconcile.js.map']) cpSync(`dist/${file}`, `../plugin/server/${file}`)

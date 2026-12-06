@@ -7,6 +7,17 @@ import { z } from 'zod'
 // mcp-server/ — src/ and dist/ are both one level below it
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const REPO_ROOT = resolve(PACKAGE_ROOT, '..')
+const expandHome = (path: string): string => path.replace(/^~(?=$|[\\/])/, homedir())
+
+// Where the personal settings live, in this order (the first file that sets a variable wins, and variables
+// already set by the MCP client always win over files):
+//   1. VALECREATIVE_ENV_FILE (explicit path)
+//   2. <package root>/.env      (development inside mcp-server/)
+//   3. ~/.config/valecreative/assistant.env   (default when installed as a plugin; same folder as the key)
+const ENV_FILES = (): string[] =>
+	[process.env.VALECREATIVE_ENV_FILE ? resolve(expandHome(process.env.VALECREATIVE_ENV_FILE)) : undefined, resolve(PACKAGE_ROOT, '.env'), resolve(homedir(), '.config', 'valecreative', 'assistant.env')].filter(
+		(path): path is string => path !== undefined,
+	)
 
 // Safe by default: writes stay dry runs until DRY_RUN=false is set explicitly.
 const booleanString = z
@@ -22,7 +33,7 @@ const schema = z.object({
 	DRIVE_FOLDER_ID: z.string().min(1),
 	BACKOFFICE_BASE_URL: url,
 	SITE_BASE_URL: url.default('https://valentinadamiano.it'),
-	AUDIT_LOG_PATH: z.string().min(1).default('./audit-log.jsonl'),
+	AUDIT_LOG_PATH: z.string().min(1).default('~/.config/valecreative/audit-log.jsonl'),
 	DRIVE_IMPORTS_PATH: z.string().min(1).default('~/.config/valecreative/drive-imports.jsonl'),
 	ASSISTANT_ADMIN_ID: z.string().min(1).default('claude-assistant'),
 	DRY_RUN: booleanString,
@@ -65,17 +76,18 @@ const isInside = (parent: string, child: string): boolean => {
 }
 
 // Loads mcp-server/.env (if present) without overriding variables already set by the MCP client.
-const loadEnvFile = (): void => {
-	const envPath = resolve(PACKAGE_ROOT, '.env')
-	if (!existsSync(envPath)) return
-	const original = { ...process.env }
-	process.loadEnvFile(envPath)
-	// process.loadEnvFile never overrides existing variables, so this is only a safety net.
-	for (const [key, value] of Object.entries(original)) if (value !== undefined) process.env[key] = value
+const loadEnvFiles = (): void => {
+	for (const envPath of ENV_FILES()) {
+		if (!existsSync(envPath)) continue
+		const original = { ...process.env }
+		process.loadEnvFile(envPath)
+		// process.loadEnvFile never overrides existing variables, so this is only a safety net.
+		for (const [key, value] of Object.entries(original)) if (value !== undefined) process.env[key] = value
+	}
 }
 
 export const loadConfig = (): Config => {
-	loadEnvFile()
+	loadEnvFiles()
 	const parsed = schema.safeParse(process.env)
 	const problems: string[] = []
 
@@ -105,7 +117,7 @@ export const loadConfig = (): Config => {
 		} else if (!existsSync(credentialsPath)) {
 			problems.push(`GOOGLE_APPLICATION_CREDENTIALS points to a file that does not exist: ${credentialsPath}`)
 		} else {
-			if (isInside(REPO_ROOT, credentialsPath)) {
+			if (isInside(REPO_ROOT, credentialsPath) || isInside(PACKAGE_ROOT, credentialsPath)) {
 				problems.push('GOOGLE_APPLICATION_CREDENTIALS must be outside the repository (a key inside the repo risks being committed)')
 			}
 			if (/google-sa-key-prod\.json$/.test(credentialsPath)) {
@@ -124,7 +136,7 @@ export const loadConfig = (): Config => {
 
 	// The mapping is personal state that must survive a re-clone and never be committed.
 	if (env) {
-		const importsPath = resolve(env.DRIVE_IMPORTS_PATH.replace(/^~(?=$|\/)/, homedir()))
+		const importsPath = resolve(expandHome(env.DRIVE_IMPORTS_PATH))
 		if (isInside(REPO_ROOT, importsPath)) problems.push('DRIVE_IMPORTS_PATH must be outside the repository')
 	}
 
@@ -136,8 +148,8 @@ export const loadConfig = (): Config => {
 		driveFolderId: env.DRIVE_FOLDER_ID,
 		backofficeBaseUrl: env.BACKOFFICE_BASE_URL,
 		siteBaseUrl: env.SITE_BASE_URL,
-		auditLogPath: resolve(PACKAGE_ROOT, env.AUDIT_LOG_PATH),
-		driveImportsPath: resolve(env.DRIVE_IMPORTS_PATH.replace(/^~(?=$|\/)/, homedir())),
+		auditLogPath: resolve(PACKAGE_ROOT, expandHome(env.AUDIT_LOG_PATH)),
+		driveImportsPath: resolve(expandHome(env.DRIVE_IMPORTS_PATH)),
 		assistantAdminId: env.ASSISTANT_ADMIN_ID,
 		dryRun: env.DRY_RUN,
 		confirmationTtlSeconds: env.CONFIRMATION_TTL_SECONDS,

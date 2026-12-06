@@ -10,9 +10,19 @@ import { getDb } from '../firebase.js'
 
 const READ_ONLY = { readOnlyHint: true, idempotentHint: true, openWorldHint: true } as const
 
-type ImportedHint =
-	| { by: 'import_map'; artworkId: string; artworkSlug: string | null; role: DriveImportRecord['role']; source: DriveImportRecord['source'] }
-	| { by: 'name_heuristic'; matchingSlug: string }
+const DEFAULT_PAGE_SIZE = 30
+const MAX_PAGE_SIZE = 100
+
+const encodePageToken = (offset: number): string => Buffer.from(`o:${offset}`).toString('base64url')
+
+const decodePageToken = (token: string | undefined): number => {
+	if (!token) return 0
+	const match = /^o:(\d+)$/.exec(Buffer.from(token, 'base64url').toString())
+	if (!match) {
+		throw new RefusalError(refuse('VALIDATION_FAILED', { reason: 'pageToken is not valid.', howToProceed: 'Use the nextPageToken returned by the previous call, or omit it to start from the first page.' }))
+	}
+	return Number(match[1])
+}
 
 const PREVIEW_LONG_SIDE = 1024
 const PREVIEW_JPEG_QUALITY = 80
@@ -24,39 +34,52 @@ export const registerDriveTools = (server: McpServer, config: Config): void => {
 		{
 			title: 'List images in the Drive folder',
 			description:
-				'Lists the image files in the shared Drive folder (id, name, type, size, modified time, thumbnail link). With `onlyNew` (default true) files that look already imported are left out of `images` and listed in `skipped` with the reason, so nothing is hidden silently. "Already imported" comes from (1) the local import map (reliable: built by content checksum via `npm run reconcile` and by every import) and (2) a name heuristic (file name, slugified, equals an existing artwork slug: can be wrong). Files edited before upload (e.g. Lightroom exports) do not match by content and stay "new".',
+				'Lists image files in the shared Drive folder as compact rows (id, name, sizeBytes, modifiedTime), ordered by name and paged. By default only NEW files are returned (`show: "new"`). Files that look already imported are only counted (`counts.alreadyImported`), never hidden silently; ask for them with `show: "imported"` (rows then carry a short `reason`) or `show: "all"`. "Already imported" comes from (1) the local import map (reliable: content checksum via `npm run reconcile`, plus every import) and (2) a name heuristic (file name, slugified, equals an existing artwork slug: can be wrong). Files edited before upload (e.g. Lightroom exports) do not match by content and stay "new". Paging: `pageSize` (default 30, max 100) and `pageToken` from the previous call; when `truncated` is true there are more rows and `nextPageToken` says how to get them.',
 			inputSchema: {
-				onlyNew: z.boolean().default(true),
+				show: z.enum(['new', 'imported', 'all']).default('new'),
+				pageSize: z.number().int().min(1).max(MAX_PAGE_SIZE).default(DEFAULT_PAGE_SIZE),
+				pageToken: z.string().optional(),
 			},
 			annotations: READ_ONLY,
 		},
-		runTool(async (args: { onlyNew: boolean }) => {
+		runTool(async (args: { show: 'new' | 'imported' | 'all'; pageSize: number; pageToken?: string }) => {
+			const offset = decodePageToken(args.pageToken)
 			const [{ images, subfolders }, artworks] = await Promise.all([listFolderImages(config), getDb(config).collection('artworks').select('slug').get()])
 			const slugById = new Map(artworks.docs.map((d) => [d.id, String(d.get('slug'))]))
 			const slugs = new Set(slugById.values())
 			const mapped = new Map<string, DriveImportRecord>()
 			for (const record of readDriveImports(config)) if (!mapped.has(record.driveFileId)) mapped.set(record.driveFileId, record)
 
-			const hintFor = (image: DriveImage): ImportedHint | null => {
+			const reasonFor = (image: DriveImage): string | null => {
 				const record = mapped.get(image.id)
-				if (record) {
-					return { by: 'import_map', artworkId: record.artworkId, artworkSlug: slugById.get(record.artworkId) ?? null, role: record.role, source: record.source }
-				}
+				if (record) return `import map: ${slugById.get(record.artworkId) ?? record.artworkId} (${record.role})`
 				const slug = toSlug(image.name.replace(/\.[^.]+$/, ''))
-				return slug && slugs.has(slug) ? { by: 'name_heuristic', matchingSlug: slug } : null
+				return slug && slugs.has(slug) ? `name matches slug ${slug} (heuristic)` : null
 			}
 
-			const annotated = images.map((image) => ({ image, hint: hintFor(image) }))
-			const shown = args.onlyNew ? annotated.filter((a) => !a.hint) : annotated
-			const publicImage = ({ md5: _md5, ...rest }: DriveImage) => rest
+			const annotated = images.map((image) => ({ image, reason: reasonFor(image) }))
+			const newCount = annotated.filter((a) => !a.reason).length
+			const matching = annotated.filter((a) => (args.show === 'new' ? !a.reason : args.show === 'imported' ? a.reason : true))
+			const page = matching.slice(offset, offset + args.pageSize)
+			const end = offset + page.length
+			const truncated = end < matching.length
+			const withReason = args.show !== 'new'
 
 			return ok({
-				folderId: config.driveFolderId,
-				totalImagesInFolder: images.length,
-				subfoldersIgnored: subfolders,
-				importMapEntries: mapped.size,
-				images: shown.map(({ image, hint }) => ({ ...publicImage(image), ...(args.onlyNew ? {} : { alreadyImported: hint }) })),
-				skipped: args.onlyNew ? annotated.filter((a) => a.hint).map(({ image, hint }) => ({ id: image.id, name: image.name, reason: hint })) : [],
+				show: args.show,
+				counts: { totalInFolder: images.length, new: newCount, alreadyImported: images.length - newCount, subfoldersIgnored: subfolders, importMapEntries: mapped.size },
+				matching: matching.length,
+				returned: page.length,
+				offset,
+				truncated,
+				...(truncated ? { nextPageToken: encodePageToken(end), truncatedNote: `Showing ${page.length} of ${matching.length}. Call again with pageToken to see the remaining ${matching.length - end}.` } : {}),
+				images: page.map(({ image, reason }) => ({
+					id: image.id,
+					name: image.name,
+					sizeBytes: image.sizeBytes,
+					modifiedTime: image.modifiedTime,
+					...(withReason && reason ? { reason } : {}),
+				})),
 			})
 		}),
 	)

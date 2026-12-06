@@ -16,10 +16,13 @@
 		"reconcile": "node dist/reconcile.js",
 		"test:emulator": "npm run build && esbuild test/flow.emulator.ts --bundle --platform=node --format=esm --packages=external --alias:@backoffice/utils=../src/utils --alias:@backoffice/types=../src/types/index.ts --outfile=dist-test/flow.mjs --log-level=warning && esbuild test/flow.series.emulator.ts --bundle --platform=node --format=esm --packages=external --alias:@backoffice/utils=../src/utils --alias:@backoffice/types=../src/types/index.ts --outfile=dist-test/series.mjs --log-level=warning && firebase emulators:exec --only firestore,storage --project demo-valecreative --config firebase.emulators.json 'node dist-test/flow.mjs && node dist-test/series.mjs'",
 		"test:parity": "esbuild test/image-metadata.parity.ts --bundle --platform=node --format=esm --packages=external --alias:@backoffice/utils=../src/utils --alias:@backoffice/types=../src/types/index.ts --outfile=dist-test/image-metadata.parity.mjs --log-level=warning && node dist-test/image-metadata.parity.mjs",
-		"test:unit": "npm run test:smoke && npm run test:parity && npm run test:confirmations && npm run test:download && npm run test:chunks",
+		"test:unit": "npm run test:drive-list && npm run test:smoke && npm run test:parity && npm run test:confirmations && npm run test:download && npm run test:chunks && npm run test:plugin-deps",
 		"test:confirmations": "esbuild test/confirmations.unit.ts --bundle --platform=node --format=esm --packages=external --alias:@backoffice/utils=../src/utils --alias:@backoffice/types=../src/types/index.ts --outfile=dist-test/confirmations.unit.mjs --log-level=warning && node dist-test/confirmations.unit.mjs",
 		"test:download": "esbuild test/downloadCheck.unit.ts --bundle --platform=node --format=esm --packages=external --alias:@backoffice/utils=../src/utils --alias:@backoffice/types=../src/types/index.ts --outfile=dist-test/downloadCheck.unit.mjs --log-level=warning && node dist-test/downloadCheck.unit.mjs",
-		"test:chunks": "esbuild test/chunks.unit.ts --bundle --platform=node --format=esm --packages=external --alias:@backoffice/utils=../src/utils --alias:@backoffice/types=../src/types/index.ts --outfile=dist-test/chunks.unit.mjs --log-level=warning && node dist-test/chunks.unit.mjs"
+		"test:drive-list": "node --experimental-strip-types test/driveList.unit.ts",
+		"test:chunks": "esbuild test/chunks.unit.ts --bundle --platform=node --format=esm --packages=external --alias:@backoffice/utils=../src/utils --alias:@backoffice/types=../src/types/index.ts --outfile=dist-test/chunks.unit.mjs --log-level=warning && node dist-test/chunks.unit.mjs",
+		"test:plugin-deps": "esbuild test/plugin-deps.parity.ts --bundle --platform=node --format=esm --packages=external --alias:@backoffice/utils=../src/utils --alias:@backoffice/types=../src/types/index.ts --outfile=dist-test/plugin-deps.parity.mjs --log-level=warning && node dist-test/plugin-deps.parity.mjs",
+		"build:plugin": "npm run build && npm install --omit=dev --no-audit --no-fund --prefix ../plugin"
 	},
 	"dependencies": {
 		"@modelcontextprotocol/sdk": "^1.32.2",
