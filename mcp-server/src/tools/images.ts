@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { encode } from 'blurhash'
-import sharp from 'sharp'
+import { loadSharp } from '../sharp.js'
 import { z } from 'zod'
 import { coverFileName, fileExtension, fileNameFromUrl, galleryFileName } from '../backoffice.js'
 import { appendAudit } from '../audit.js'
@@ -56,6 +56,7 @@ export const storagePathFromDownloadUrl = (config: Config, downloadUrl: string):
 // Dimensions after EXIF rotation + a 4×3 BlurHash of a 64 px-wide thumbnail, like the browser does
 // (naturalWidth/Height apply EXIF orientation; the thumbnail height is round(height/width*64)).
 const analyzeImage = async (bytes: Buffer): Promise<{ width: number; height: number; blurHash: string }> => {
+	const sharp = await loadSharp()
 	const meta = await sharp(bytes).metadata()
 	const swap = (meta.orientation ?? 1) >= 5
 	const width = (swap ? meta.height : meta.width) ?? 0

@@ -52,6 +52,9 @@ assert.equal(ok.assistantAdminId, 'claude-assistant:david')
 assert.equal(ok.credentialsPath, keyPath)
 assert.equal(ok.dryRun, true)
 
+// a key path given with ~ (as typed in a settings form) is expanded to the home folder
+assert.equal(withEnv({ ...base, GOOGLE_APPLICATION_CREDENTIALS: '~/key.json' }, () => loadConfig()).credentialsPath, keyPath)
+
 // optional site URL left empty, or left as the literal placeholder, falls back to the default
 for (const blank of ['', '   ', '${user_config.site_url}']) {
 	assert.equal(withEnv({ ...base, SITE_BASE_URL: blank }, () => loadConfig()).siteBaseUrl, 'https://valentinadamiano.it', `site url ${JSON.stringify(blank)}`)

@@ -14,11 +14,19 @@ import { registerTaxonomyTools } from './tools/taxonomies.js'
 const SERVER_NAME = 'valecreative-assistant'
 const SERVER_VERSION = '0.1.0'
 
-// stdout is the MCP protocol channel: every diagnostic goes to stderr.
+// stdout is the MCP protocol channel: every diagnostic goes to stderr. The exit waits for the stderr write to be
+// flushed (a pipe can lose it on an immediate process.exit), so a startup failure is always visible to the client.
 const fail = (message: string): never => {
-	console.error(message)
-	process.exit(1)
+	process.exitCode = 1
+	process.stderr.write(`${message}\n`, () => process.exit(1))
+	// Safety net in case the write callback never fires.
+	setTimeout(() => process.exit(1), 2000).unref()
+	return undefined as never
 }
+
+const describeError = (error: unknown): string => (error instanceof Error ? (error.stack ?? error.message) : String(error))
+process.on('uncaughtException', (error) => fail(`Fatal (uncaught exception): ${describeError(error)}`))
+process.on('unhandledRejection', (reason) => fail(`Fatal (unhandled rejection): ${describeError(reason)}`))
 
 // `node dist/index.js --check`: verifies config, Firestore, Storage and Drive access, then exits.
 const runCheck = async (config: Config): Promise<void> => {
@@ -63,5 +71,5 @@ const main = async (): Promise<void> => {
 
 main().catch((error: unknown) => {
 	if (error instanceof ConfigError) fail(error.message)
-	fail(`Fatal: ${error instanceof Error ? error.message : String(error)}`)
+	else fail(`Fatal: ${error instanceof Error ? error.message : String(error)}`)
 })

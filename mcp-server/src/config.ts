@@ -121,8 +121,9 @@ export const loadConfig = (): Config => {
 	}
 
 	// Credentials: required against real Firebase, optional with the emulators.
+	// `~` is expanded like in the other paths: a settings form or .env value such as ~/.config/... has no shell to do it.
 	const credentialsPath = process.env.GOOGLE_APPLICATION_CREDENTIALS
-		? resolve(process.env.GOOGLE_APPLICATION_CREDENTIALS)
+		? resolve(expandHome(process.env.GOOGLE_APPLICATION_CREDENTIALS))
 		: undefined
 	if (!usesEmulator) {
 		if (!credentialsPath) {

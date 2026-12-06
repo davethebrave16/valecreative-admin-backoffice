@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import sharp, { type OutputInfo } from 'sharp'
+import type { OutputInfo } from 'sharp'
+import { loadSharp } from '../sharp.js'
 import { z } from 'zod'
 import { toSlug } from '../backoffice.js'
 import type { Config } from '../config.js'
@@ -127,6 +128,7 @@ export const registerDriveTools = (server: McpServer, config: Config): void => {
 				const download = await drive.files.get({ fileId: args.driveFileId, alt: 'media', supportsAllDrives: true }, { responseType: 'arraybuffer' })
 				const source = Buffer.from(download.data as ArrayBuffer)
 
+				const sharp = await loadSharp()
 				let preview: { data: Buffer; info: OutputInfo }
 				let original: { width: number; height: number }
 				try {
