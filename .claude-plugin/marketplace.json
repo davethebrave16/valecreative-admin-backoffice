@@ -1,0 +1,16 @@
+{
+	"name": "valecreative",
+	"owner": {
+		"name": "ValeCreative"
+	},
+	"plugins": [
+		{
+			"name": "valecreative-assistant",
+			"source": "./plugin",
+			"description": "Artworks and series assistant for the ValeCreative backoffice (local MCP server + skill)."
+		}
+	],
+	"metadata": {
+		"description": "Local marketplace for the ValeCreative assistant plugin (artworks and series)."
+	}
+}

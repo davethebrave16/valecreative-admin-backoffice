@@ -1,0 +1,15 @@
+{
+	"name": "valecreative-assistant",
+	"version": "0.1.0",
+	"description": "Loads artworks from the shared Google Drive folder into the ValeCreative backoffice and organises series. Proposes texts, writes only what the user approves, never publishes, never deletes.",
+	"author": {
+		"name": "ValeCreative"
+	},
+	"keywords": [
+		"valecreative",
+		"artworks",
+		"series",
+		"firebase",
+		"google-drive"
+	]
+}

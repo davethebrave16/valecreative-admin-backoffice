@@ -1,0 +1,103 @@
+{
+	"manifest_version": "0.3",
+	"name": "valecreative-assistant",
+	"display_name": "ValeCreative Assistant",
+	"version": "__VERSION__",
+	"description": "Loads artworks from the shared Google Drive folder into the ValeCreative backoffice and organises series. Proposes texts and writes only what the user approves; never publishes, never deletes.",
+	"long_description": "Local MCP server for the ValeCreative backoffice (artworks and series only). It reads images from one shared Google Drive folder and creates or updates artworks and series in Firestore and Storage. Every write needs a dry run and the user's explicit approval of an exact recap. It never publishes the site and never deletes anything. Needs the assistant's own service account key (a JSON file kept outside any repository).",
+	"author": {
+		"name": "ValeCreative"
+	},
+	"keywords": ["valecreative", "artworks", "series", "firebase", "google-drive"],
+	"server": {
+		"type": "node",
+		"entry_point": "server/index.js",
+		"mcp_config": {
+			"command": "node",
+			"args": ["${__dirname}/server/index.js"],
+			"env": {
+				"GOOGLE_APPLICATION_CREDENTIALS": "${user_config.service_account_key}",
+				"FIREBASE_PROJECT_ID": "${user_config.firebase_project_id}",
+				"FIREBASE_STORAGE_BUCKET": "${user_config.storage_bucket}",
+				"DRIVE_FOLDER_ID": "${user_config.drive_folder_id}",
+				"ASSISTANT_ADMIN_ID": "${user_config.assistant_admin_id}",
+				"BACKOFFICE_BASE_URL": "${user_config.backoffice_url}",
+				"SITE_BASE_URL": "${user_config.site_url}",
+				"DRY_RUN": "${user_config.dry_run}"
+			}
+		}
+	},
+	"tools": [
+		{ "name": "list_taxonomies", "description": "Techniques, categories and series that exist" },
+		{ "name": "find_artwork", "description": "Search artworks by title or slug" },
+		{ "name": "get_artwork", "description": "Read one artwork" },
+		{ "name": "get_series", "description": "Read one series" },
+		{ "name": "list_drive_images", "description": "List images in the shared Drive folder" },
+		{ "name": "preview_drive_image", "description": "Look at one Drive image" },
+		{ "name": "create_artwork", "description": "Write: create an artwork (dry run + approval)" },
+		{ "name": "update_artwork", "description": "Write: change an artwork (dry run + approval)" },
+		{ "name": "import_image_from_drive", "description": "Write: upload a Drive image to Storage (dry run + approval)" },
+		{ "name": "attach_artwork_image", "description": "Write: attach an uploaded image to an artwork (dry run + approval)" },
+		{ "name": "create_series", "description": "Write: create a series (dry run + approval)" },
+		{ "name": "update_series", "description": "Write: change a series (dry run + approval)" },
+		{ "name": "set_series_artworks", "description": "Write: link or unlink artworks of a series (dry run + approval)" },
+		{ "name": "set_featured_artwork", "description": "Write: set a series' featured artwork (dry run + approval)" }
+	],
+	"compatibility": {
+		"platforms": ["__PLATFORM__"],
+		"runtimes": { "node": ">=22" }
+	},
+	"user_config": {
+		"service_account_key": {
+			"type": "file",
+			"title": "Service account key (JSON)",
+			"description": "The assistant's own service account key file. Keep it outside any repository and never use the CI/scripts production key.",
+			"required": true,
+			"sensitive": true
+		},
+		"firebase_project_id": {
+			"type": "string",
+			"title": "Firebase project id",
+			"description": "For example valecreative-prod.",
+			"required": true
+		},
+		"storage_bucket": {
+			"type": "string",
+			"title": "Storage bucket",
+			"description": "For example valecreative-prod.firebasestorage.app.",
+			"required": true
+		},
+		"drive_folder_id": {
+			"type": "string",
+			"title": "Drive folder id",
+			"description": "The last part of the shared Drive folder's URL. The folder must be shared (Viewer) with the service account's email.",
+			"required": true
+		},
+		"assistant_admin_id": {
+			"type": "string",
+			"title": "Assistant admin id",
+			"description": "Written to createdByAdmin / updatedByAdmin on records the assistant touches, e.g. claude-assistant:david.",
+			"required": true,
+			"default": "claude-assistant"
+		},
+		"backoffice_url": {
+			"type": "string",
+			"title": "Backoffice URL",
+			"description": "Used for the links the assistant gives you, e.g. https://admin.valentinadamiano.it.",
+			"required": true
+		},
+		"site_url": {
+			"type": "string",
+			"title": "Site URL (optional)",
+			"description": "Used to check whether a page is already live. Leave empty for https://valentinadamiano.it.",
+			"required": false
+		},
+		"dry_run": {
+			"type": "boolean",
+			"title": "Dry run only (no real writes)",
+			"description": "On: write tools only validate and report what they would write. Turn it off when you are ready to write for real; each write still needs your approval.",
+			"required": false,
+			"default": true
+		}
+	}
+}

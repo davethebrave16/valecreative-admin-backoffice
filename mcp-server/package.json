@@ -1,0 +1,45 @@
+{
+	"name": "valecreative-mcp-server",
+	"version": "0.1.1",
+	"private": true,
+	"type": "module",
+	"description": "Local stdio MCP server for the ValeCreative Assistant (artworks and series).",
+	"engines": {
+		"node": ">=22"
+	},
+	"scripts": {
+		"typecheck": "tsc --noEmit",
+		"build": "npm run typecheck && node build.mjs",
+		"start": "node dist/index.js",
+		"check": "node dist/index.js --check",
+		"test:smoke": "esbuild test/backoffice-imports.smoke.ts --bundle --platform=node --format=esm --packages=external --alias:@backoffice/utils=../src/utils --alias:@backoffice/types=../src/types/index.ts --outfile=dist-test/backoffice-imports.smoke.mjs --log-level=warning && node dist-test/backoffice-imports.smoke.mjs",
+		"reconcile": "node dist/reconcile.js",
+		"test:emulator": "npm run build && esbuild test/flow.emulator.ts --bundle --platform=node --format=esm --packages=external --alias:@backoffice/utils=../src/utils --alias:@backoffice/types=../src/types/index.ts --outfile=dist-test/flow.mjs --log-level=warning && esbuild test/flow.series.emulator.ts --bundle --platform=node --format=esm --packages=external --alias:@backoffice/utils=../src/utils --alias:@backoffice/types=../src/types/index.ts --outfile=dist-test/series.mjs --log-level=warning && firebase emulators:exec --only firestore,storage --project demo-valecreative --config firebase.emulators.json 'node dist-test/flow.mjs && node dist-test/series.mjs'",
+		"test:parity": "esbuild test/image-metadata.parity.ts --bundle --platform=node --format=esm --packages=external --alias:@backoffice/utils=../src/utils --alias:@backoffice/types=../src/types/index.ts --outfile=dist-test/image-metadata.parity.mjs --log-level=warning && node dist-test/image-metadata.parity.mjs",
+		"test:unit": "npm run test:drive-list && npm run test:smoke && npm run test:parity && npm run test:confirmations && npm run test:download && npm run test:chunks && npm run test:plugin-deps && npm run test:config",
+		"test:confirmations": "esbuild test/confirmations.unit.ts --bundle --platform=node --format=esm --packages=external --alias:@backoffice/utils=../src/utils --alias:@backoffice/types=../src/types/index.ts --outfile=dist-test/confirmations.unit.mjs --log-level=warning && node dist-test/confirmations.unit.mjs",
+		"test:download": "esbuild test/downloadCheck.unit.ts --bundle --platform=node --format=esm --packages=external --alias:@backoffice/utils=../src/utils --alias:@backoffice/types=../src/types/index.ts --outfile=dist-test/downloadCheck.unit.mjs --log-level=warning && node dist-test/downloadCheck.unit.mjs",
+		"test:drive-list": "node --experimental-strip-types test/driveList.unit.ts",
+		"test:chunks": "esbuild test/chunks.unit.ts --bundle --platform=node --format=esm --packages=external --alias:@backoffice/utils=../src/utils --alias:@backoffice/types=../src/types/index.ts --outfile=dist-test/chunks.unit.mjs --log-level=warning && node dist-test/chunks.unit.mjs",
+		"test:plugin-deps": "esbuild test/plugin-deps.parity.ts --bundle --platform=node --format=esm --packages=external --alias:@backoffice/utils=../src/utils --alias:@backoffice/types=../src/types/index.ts --outfile=dist-test/plugin-deps.parity.mjs --log-level=warning && node dist-test/plugin-deps.parity.mjs",
+		"build:plugin": "npm run build && npm install --omit=dev --no-audit --no-fund --prefix ../plugin",
+		"test:config": "esbuild test/config.unit.ts --bundle --platform=node --format=esm --packages=external --alias:@backoffice/utils=../src/utils --alias:@backoffice/types=../src/types/index.ts --outfile=dist-test/cfg/config.unit.mjs --log-level=warning && node dist-test/cfg/config.unit.mjs",
+		"build:mcpb": "npm run build && node build-mcpb.mjs",
+		"build:skill-zip": "node build-skill-zip.mjs"
+	},
+	"dependencies": {
+		"@modelcontextprotocol/sdk": "^1.32.2",
+		"blurhash": "^2.0.5",
+		"firebase-admin": "^14.5.1",
+		"googleapis": "^191.0.0",
+		"sharp": "^0.35.6",
+		"zod": "^4.6.7"
+	},
+	"devDependencies": {
+		"@anthropic-ai/mcpb": "^2.1.2",
+		"@types/node": "^22.0.0",
+		"esbuild": "^0.28.2",
+		"fflate": "^0.8.3",
+		"typescript": "~5.8.3"
+	}
+}

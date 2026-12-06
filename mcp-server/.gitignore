@@ -1,0 +1,11 @@
+dist/
+dist-test/
+node_modules/
+.env
+audit-log.jsonl
+*.jsonl
+firestore-debug.log
+*.log
+dist-mcpb/
+*.mcpb
+dist-skill/

@@ -1,0 +1,25 @@
+{
+	"compilerOptions": {
+		"target": "ES2023",
+		"lib": ["ES2023"],
+		"module": "ESNext",
+		"moduleResolution": "bundler",
+		"types": ["node"],
+		"skipLibCheck": true,
+		"strict": true,
+		"noUnusedLocals": true,
+		"noUnusedParameters": true,
+		"noImplicitReturns": true,
+		"noFallthroughCasesInSwitch": true,
+		"verbatimModuleSyntax": true,
+		"erasableSyntaxOnly": true,
+		"resolveJsonModule": true,
+		"noEmit": true,
+		"paths": {
+			"@backoffice/utils/*": ["../src/utils/*"],
+			"@backoffice/types": ["../src/types/index.ts"],
+			"@backoffice/types/*": ["../src/types/*"]
+		}
+	},
+	"include": ["src", "test", "build.mjs"]
+}
