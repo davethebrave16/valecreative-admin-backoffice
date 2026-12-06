@@ -6,3 +6,6 @@ audit-log.jsonl
 *.jsonl
 firestore-debug.log
 *.log
+dist-mcpb/
+*.mcpb
+dist-skill/

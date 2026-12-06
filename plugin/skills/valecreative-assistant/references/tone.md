@@ -39,7 +39,7 @@ Examples already on the site (use as the reference register):
 
 ## 4. Titles
 
-- The title is Valentina's: **never invent one**. If the file name suggests a title (e.g. "la galassia in mano.jpg"), propose it and ask David to confirm. Camera or WhatsApp file names (`IMG_4501`, `WhatsApp Image …`) give no title: ask.
+- The title is Valentina's: **never invent one**. If the file name suggests a title (e.g. "la galassia in mano.jpg"), propose it and ask the user to confirm. Camera or WhatsApp file names (`IMG_4501`, `WhatsApp Image …`) give no title: ask.
 - `titleEn`: a natural translation, proposed and confirmed like the rest.
 - Slug: derived from the Italian title by the backoffice rules (`toSlug`).
 
@@ -57,7 +57,7 @@ Examples already on the site (use as the reference register):
 
 ## 7. Hard rules
 
-- **Never invent facts**: titles, techniques, sizes, years, places, monuments, biographical details, who commissioned a work. If it is not in the data or confirmed by David, ask.
+- **Never invent facts**: titles, techniques, sizes, years, places, monuments, biographical details, who commissioned a work. If it is not in the data or confirmed by the user, ask.
 - **No prices** in any text (price is a separate field).
 - **No home location**: never say where Valentina lives or where a painting "behind the house" was made.
 - **Gilding** ("doratura", gold leaf): mention it only if that work actually has it.
@@ -65,12 +65,12 @@ Examples already on the site (use as the reference register):
 - **Fan art** (pyrographies with characters): present them as personal works; never mention Lucca Comics, sales or the shop selling them. The description must end with the non-affiliation note, in both languages:
   - IT: "Fan art non ufficiale, opera originale realizzata a mano. Personaggi e marchi appartengono ai rispettivi proprietari."
   - EN: "Unofficial fan art, an original handmade work. Characters and trademarks belong to their respective owners."
-- **Commissions**: show a commissioned work only if the client allowed it (ask David when in doubt); do not name private clients.
-- Standard sizes: A4 → 21 × 29.7 cm, A5 → 14.8 × 21 cm (on social media they are written 21 × 30 / 15 × 21; on the site use the exact values David gives).
+- **Commissions**: show a commissioned work only if the client allowed it (ask the user when in doubt); do not name private clients.
+- Standard sizes: A4 → 21 × 29.7 cm, A5 → 14.8 × 21 cm (on social media they are written 21 × 30 / 15 × 21; on the site use the exact values the user gives).
 
 ## 8. Process for each proposal
 
 1. Look at the image (`preview_drive_image`).
-2. Propose title (only from a meaningful file name or David's words), description IT/EN, alt.
-3. Say what you deduced and from what, and what you need David to confirm (D9).
-4. David corrects; the final texts go into the write recap (D11).
+2. Propose title (only from a meaningful file name or the user's words), description IT/EN, alt.
+3. Say what you deduced and from what, and what you need the user to confirm.
+4. The user corrects; the final texts go into the write recap.

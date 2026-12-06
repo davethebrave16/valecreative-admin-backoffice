@@ -1,6 +1,6 @@
 # ValeCreative Assistant
 
-A local MCP server plus a Claude skill, packaged as one plugin. It creates and updates **artworks and series** in Firestore/Storage from images in a shared Google Drive folder, so David only reviews in the backoffice and presses Publish. Design and decisions: [`PLAN.md`](PLAN.md).
+A local MCP server plus a Claude skill, packaged as one plugin. It creates and updates **artworks and series** in Firestore/Storage from images in a shared Google Drive folder, so the user only reviews in the backoffice and presses Publish. Design and decisions: [`PLAN.md`](PLAN.md).
 
 ```
 mcp-server/   source, tests, build         (this folder)
@@ -9,7 +9,7 @@ plugin/       the installable plugin       skills/, .mcp.json, .claude-plugin/pl
 .claude-plugin/marketplace.json            local marketplace that points at ./plugin
 ```
 
-Hard limits (enforced by the server, not only by the skill): it never publishes, never deletes, never changes the slug of live content, and every write needs a dry run plus David's explicit approval (D11).
+Hard limits (enforced by the server, not only by the skill): it never publishes, never deletes, never changes the slug of live content, and every write needs a dry run plus the user's explicit approval (D11).
 
 ## 1. Prerequisites
 
@@ -89,7 +89,7 @@ claude plugin install valecreative-assistant@valecreative
 
 Check it: `claude plugin validate ./plugin`, then in a session `/mcp` should list `plugin:valecreative-assistant:valecreative` as connected.
 
-### Claude desktop app (Mac)
+### Claude desktop app, Code tab (Mac)
 
 The server is a local process, so it works only where the app can start it: the **Code tab** of the desktop app (not Chat/Cowork on the web).
 
@@ -98,6 +98,36 @@ The server is a local process, so it works only where the app can start it: the 
 3. Open a new session in the Code tab and check that the valecreative MCP server is connected.
 
 Honest caveat: the docs do not say whether the desktop app shares `~/.claude` (marketplaces, installed plugins) with the CLI. If the plugin is not visible after installing it with the CLI, repeat step 2 from the app. This part has **not been verified** on this machine; the Claude Code CLI path (§6 above) was.
+
+## 6b. Claude desktop app chat: extension (.mcpb) + skill ZIP
+
+For everyday use from the **chat** of the Claude desktop app (Mac now, Valentina's Windows PC later) there is no plugin: the server is installed as a **desktop extension** and the skill is uploaded to claude.ai as a **ZIP**. The extension uses the Node runtime bundled with Claude Desktop, so nobody installs Node.
+
+```bash
+cd mcp-server
+npm run build:mcpb        # type-check + bundle, then one .mcpb per platform in dist-mcpb/
+npm run build:mcpb -- darwin-arm64   # only one (darwin-arm64 | win32-x64)
+npm run build:skill-zip   # dist-skill/valecreative-assistant.zip
+```
+
+**Extension.** `dist-mcpb/valecreative-assistant-<version>-darwin-arm64.mcpb` and `…-win32-x64.mcpb` (~24 MB each; built with the official `@anthropic-ai/mcpb` CLI from `mcpb/manifest.template.json`). `sharp` is native, so each bundle is installed with `npm install --os=… --cpu=…` and contains only its own platform's binaries; the build fails if a binary is missing or foreign. The manifest declares the platform (`darwin` / `win32`). Install: double-click the `.mcpb` (or Settings → Extensions → Advanced → Install extension), then fill in the settings:
+
+| Setting | Becomes | Notes |
+|---|---|---|
+| Service account key (file picker, **sensitive**) | `GOOGLE_APPLICATION_CREDENTIALS` | the same key as §2, kept outside any repo |
+| Firebase project id | `FIREBASE_PROJECT_ID` | e.g. `valecreative-prod` |
+| Storage bucket | `FIREBASE_STORAGE_BUCKET` | |
+| Drive folder id | `DRIVE_FOLDER_ID` | |
+| Assistant admin id | `ASSISTANT_ADMIN_ID` | e.g. `claude-assistant:david` |
+| Backoffice URL | `BACKOFFICE_BASE_URL` | required by the server (links in tool output) |
+| Site URL (optional) | `SITE_BASE_URL` | empty → `https://valentinadamiano.it` |
+| Dry run only | `DRY_RUN` | **default on**; turn off to allow real writes (each still needs a dry run + approval) |
+
+The server takes these as environment variables, **in addition to** the `.env` lookup of §4 and with the same validation and refusals; a setting left empty (or an unreplaced `${user_config.…}`) is treated as not set. The audit log and the Drive → artwork map default to `~/.config/valecreative/` (on Windows `%USERPROFILE%\.config\valecreative\`), so they survive extension updates. A fresh install on a new machine starts with an empty Drive map: run the `reconcile` step once (`npm run reconcile -- --write`, from a checkout, with that machine's `~/.config/valecreative/drive-imports.jsonl`) or copy the file over, otherwise already-imported Drive files show up as new.
+
+**Skill.** `dist-skill/valecreative-assistant.zip`: top level folder `valecreative-assistant/` with `SKILL.md` and `references/tone.md` (the folder name equals `name:`). Upload it in claude.ai → Customize → Skills → Upload. It is built from the same `plugin/skills/` files the Claude Code plugin uses, is person-neutral ("the user", conversation in Italian) and does not assume Claude Code. The build fails if the description exceeds 1024 characters or the name differs from the folder.
+
+**Permissions.** In the desktop app keep the eight write tools on *ask every time* (never *always allow*) in the extension's per-tool permissions; the six read tools can be allowed freely. The wording of that setting in the UI is not verified here. The server's dry-run gate stays the first lock either way.
 
 ## 7. Permissions: write tools = "ask every time"
 

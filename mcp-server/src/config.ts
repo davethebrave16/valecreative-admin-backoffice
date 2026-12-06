@@ -75,6 +75,18 @@ const isInside = (parent: string, child: string): boolean => {
 	return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
 }
 
+// A desktop extension (.mcpb) passes its settings as environment variables built from manifest.json. An
+// optional setting the user left empty arrives as '' or, on some clients, as the literal '${user_config.x}'.
+// Neither is a value: dropping them lets the file lookup and the schema defaults apply, exactly as if the
+// variable was never set. Every real value still goes through the same validation below.
+const MANIFEST_PLACEHOLDER = /\$\{[^}]*\}/
+const dropUnsetClientValues = (): void => {
+	for (const key of Object.keys(schema.shape)) {
+		const value = process.env[key]
+		if (value !== undefined && (value.trim() === '' || MANIFEST_PLACEHOLDER.test(value))) delete process.env[key]
+	}
+}
+
 // Loads mcp-server/.env (if present) without overriding variables already set by the MCP client.
 const loadEnvFiles = (): void => {
 	for (const envPath of ENV_FILES()) {
@@ -87,6 +99,7 @@ const loadEnvFiles = (): void => {
 }
 
 export const loadConfig = (): Config => {
+	dropUnsetClientValues()
 	loadEnvFiles()
 	const parsed = schema.safeParse(process.env)
 	const problems: string[] = []
