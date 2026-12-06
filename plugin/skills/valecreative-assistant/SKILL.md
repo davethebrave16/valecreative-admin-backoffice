@@ -1,6 +1,6 @@
 ---
 name: valecreative-assistant
-description: Load new artworks from the shared Google Drive folder into the ValeCreative backoffice, edit existing artworks, and create or edit series (artworks and series only), by proposing the texts and writing only what the user approves. Use when the user wants to add artworks from Drive, change an artwork, or organise artworks into a series. Never publishes, never deletes.
+description: Only for Valentina Damiano's ValeCreative catalogue (valentinadamiano.it). Loads new artworks from the ValeCreative shared Google Drive folder into the ValeCreative backoffice, edits its existing artworks, and creates or edits its series (artworks and series only), proposing the texts and writing only what the user approves. Use only when the user wants to add artworks from that Drive folder, change a ValeCreative artwork, or organise ValeCreative artworks into a series. Do not use for other projects, other websites or catalogues, or generic image uploads, edits or Drive tasks. Never publishes, never deletes.
 ---
 
 # ValeCreative Assistant
