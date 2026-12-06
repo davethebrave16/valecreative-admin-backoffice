@@ -13,6 +13,9 @@ export type RefusalCode =
 	| 'UNSUPPORTED_OPERATION'
 	| 'CONFIRMATION_REQUIRED'
 	| 'UPLOAD_VERIFICATION_FAILED'
+	| 'VIDEO_HDR'
+	| 'ALREADY_EXISTS'
+	| 'UPLOAD_FAILED'
 
 export type ConfirmationCode = 'NEEDS_CONFIRMATION'
 
@@ -22,6 +25,7 @@ export type WarningCode =
 	| 'FEATURED_REMOVED'
 	| 'POSSIBLE_DUPLICATE'
 	| 'PUBLISH_INCLUDES_NEW_CONTENT'
+	| 'VIDEO_COLOR_UNKNOWN'
 
 export interface Explanation {
 	reason: string
@@ -96,6 +100,18 @@ const DEFAULTS: Record<RefusalCode | ConfirmationCode | WarningCode, Explanation
 		reason: 'The image was uploaded but its public download URL does not serve it correctly, so it was not handed out.',
 		howToProceed: 'Do not attach it. Run the import again (the failed upload stays in Storage as an orphan folder).',
 	},
+	VIDEO_HDR: {
+		reason: 'The video is HDR (BT.2020 primaries and/or a PQ or HLG transfer): Meta rejects HDR video.',
+		howToProceed: 'Fix the colour tag as described in references/social-assets.md of the valecreative-assistant skill (section "HDR videos", with the exact ffmpeg command: it re-tags the video as SDR BT.709, it does not convert the colours), then upload the new file.',
+	},
+	ALREADY_EXISTS: {
+		reason: 'A file with this name already exists in Storage at that path. Uploads never overwrite.',
+		howToProceed: 'Use the existing URL given in the details, or give the new file a different name.',
+	},
+	UPLOAD_FAILED: {
+		reason: 'The upload of a file failed. The batch stopped there.',
+		howToProceed: 'Nothing after the failed file was uploaded. Run a new dry run (files already uploaded will show as already existing) and retry the rest.',
+	},
 	NEEDS_CONFIRMATION: {
 		reason: 'This change affects existing content and needs an explicit confirmation.',
 		howToProceed: 'Ask David to confirm, then repeat the call with the confirmation flag set.',
@@ -115,6 +131,10 @@ const DEFAULTS: Record<RefusalCode | ConfirmationCode | WarningCode, Explanation
 	POSSIBLE_DUPLICATE: {
 		reason: 'A record with a similar title/slug, or this Drive file, seems to be already imported.',
 		howToProceed: 'Check the existing record before creating another one.',
+	},
+	VIDEO_COLOR_UNKNOWN: {
+		reason: 'The video has no colour information (no colr atom), so it cannot be checked for HDR here.',
+		howToProceed: 'If it comes from a phone or an HDR source, check it as described in references/social-assets.md of the valecreative-assistant skill (section "HDR videos") before posting.',
 	},
 	PUBLISH_INCLUDES_NEW_CONTENT: {
 		reason:

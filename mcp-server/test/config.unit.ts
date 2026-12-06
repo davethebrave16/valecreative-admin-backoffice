@@ -26,7 +26,7 @@ const base = {
 }
 const withEnv = <T>(env: Record<string, string>, fn: () => T): T => {
 	const saved = { ...process.env }
-	for (const key of Object.keys(process.env)) if (/^(FIREBASE_|DRIVE_|SITE_|BACKOFFICE_|GOOGLE_|ASSISTANT_|DRY_RUN|FIRESTORE_|VALECREATIVE_|AUDIT_|CONFIRMATION_)/.test(key)) delete process.env[key]
+	for (const key of Object.keys(process.env)) if (/^(FIREBASE_|DRIVE_|SITE_|SOCIAL_|BACKOFFICE_|GOOGLE_|ASSISTANT_|DRY_RUN|FIRESTORE_|VALECREATIVE_|AUDIT_|CONFIRMATION_)/.test(key)) delete process.env[key]
 	Object.assign(process.env, env)
 	try {
 		return fn()
@@ -59,6 +59,13 @@ assert.equal(withEnv({ ...base, GOOGLE_APPLICATION_CREDENTIALS: '~/key.json' }, 
 for (const blank of ['', '   ', '${user_config.site_url}']) {
 	assert.equal(withEnv({ ...base, SITE_BASE_URL: blank }, () => loadConfig()).siteBaseUrl, 'https://valentinadamiano.it', `site url ${JSON.stringify(blank)}`)
 }
+// social source folder: default under the home folder, ~ expanded, empty / placeholder fall back to the default
+const socialDefault = join(dir, 'Workspace', 'valecreative', 'social')
+assert.equal(ok.socialSourceDir, socialDefault)
+for (const blank of ['', '${user_config.social_source_dir}']) assert.equal(withEnv({ ...base, SOCIAL_SOURCE_DIR: blank }, () => loadConfig()).socialSourceDir, socialDefault, `social dir ${JSON.stringify(blank)}`)
+assert.equal(withEnv({ ...base, SOCIAL_SOURCE_DIR: '~/posts' }, () => loadConfig()).socialSourceDir, join(dir, 'posts'))
+assert.equal(withEnv({ ...base, SOCIAL_SOURCE_DIR: '/somewhere/social' }, () => loadConfig()).socialSourceDir, '/somewhere/social')
+
 // a real value is still validated
 assert.ok(problems({ ...base, SITE_BASE_URL: 'not a url' }).some((p) => p.startsWith('SITE_BASE_URL')))
 

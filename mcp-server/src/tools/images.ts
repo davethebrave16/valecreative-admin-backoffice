@@ -73,9 +73,9 @@ const analyzeImage = async (bytes: Buffer): Promise<{ width: number; height: num
 }
 
 // Same format as the browser SDK's getDownloadURL (the site's image.remotePatterns and fileNameFromUrl rely on it).
-const downloadUrl = (config: Config, path: string, token: string): string => {
+export const downloadUrl = (config: Config, path: string, token?: string): string => {
 	const base = config.usesEmulator ? `http://${process.env.FIREBASE_STORAGE_EMULATOR_HOST}` : 'https://firebasestorage.googleapis.com'
-	return `${base}/v0/b/${config.storageBucket}/o/${encodeURIComponent(path)}?alt=media&token=${token}`
+	return `${base}/v0/b/${config.storageBucket}/o/${encodeURIComponent(path)}?alt=media${token ? `&token=${token}` : ''}`
 }
 
 export const registerImageTools = (server: McpServer, config: Config): void => {

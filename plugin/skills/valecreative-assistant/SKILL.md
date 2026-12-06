@@ -1,6 +1,6 @@
 ---
 name: valecreative-assistant
-description: Only for Valentina Damiano's ValeCreative catalogue (valentinadamiano.it). Loads new artworks from the ValeCreative shared Google Drive folder into the ValeCreative backoffice, edits its existing artworks, and creates or edits its series (artworks and series only), proposing the texts and writing only what the user approves. Use only when the user wants to add artworks from that Drive folder, change a ValeCreative artwork, or organise ValeCreative artworks into a series. Do not use for other projects, other websites or catalogues, or generic image uploads, edits or Drive tasks. Never publishes, never deletes.
+description: Only for Valentina Damiano's ValeCreative catalogue (valentinadamiano.it). Loads new artworks from the ValeCreative shared Google Drive folder into the ValeCreative backoffice, edits its existing artworks, creates or edits its series, and uploads ValeCreative social media files (images and MP4 videos from the local social folder) to its Storage so they can be posted with Metricool, proposing the texts and writing only what the user approves. Use only when the user wants to add artworks from that Drive folder, change a ValeCreative artwork, organise ValeCreative artworks into a series, or upload ValeCreative social media files. Do not use for other projects, other websites or catalogues, or generic image/video uploads, edits or Drive tasks. Never publishes, never deletes.
 ---
 
 # ValeCreative Assistant
@@ -26,7 +26,7 @@ Whenever a tool returns a refusal, `NEEDS_CONFIRMATION` or a warning, **or** you
 ## Tools
 
 - **Read (use freely):** `list_taxonomies`, `find_artwork`, `get_artwork`, `get_series`, `list_drive_images`, `preview_drive_image`.
-- **Write (always through the protocol below):** `create_artwork`, `update_artwork`, `import_image_from_drive`, `attach_artwork_image`, `create_series`, `update_series`, `set_series_artworks`, `set_featured_artwork`.
+- **Write (always through the protocol below):** `create_artwork`, `update_artwork`, `import_image_from_drive`, `attach_artwork_image`, `create_series`, `update_series`, `set_series_artworks`, `set_featured_artwork`, `upload_social_assets`.
 
 ## The write protocol (enforced by the server)
 
@@ -63,6 +63,19 @@ Batching: at most ~10 artworks per confirmation round, to keep recaps readable.
 ## Editing existing records
 
 `get_artwork` / `get_series` first, then `update_artwork` / `update_series` with only the changed fields, using the write protocol. Say which fields change (the dry run lists `from` → `to`).
+
+## Social media assets
+
+**Read `references/social-assets.md` before working on social files** (file specs, the HDR fix with the exact ffmpeg command, cleanup commands). Use `upload_social_assets` **only when the user asks to upload social media files** (images or MP4 videos for Instagram, Facebook… posts). Storage is only a bridge: Metricool copies each file when the post is created, it does not publish anything by itself.
+
+1. Ask which files (names, as they appear in the month folder of the social folder) and which month (`YYYY-MM`; the current month if the user does not say). The tool reads only from that folder and writes only to `social/<YYYY-MM>/<same name>`; names must be lowercase letters, digits, `-`, `_` and `.` (e.g. `01-post.jpg`, `reel-ciao.mp4`). Accepted: `.jpg` `.jpeg` `.png` (up to 20 MB) and `.mp4` (up to 300 MB). If a name or type is refused, tell the user to rename or re-export the file; never try another path or name on your own.
+2. **One dry run for the whole batch**, then the recap in Italian: for each file name, size, type, destination path and the HDR verdict (videos). Include every warning. `VIDEO_COLOR_UNKNOWN` (no colour information in the video): say that it could not be checked and point to the "HDR videos" section of `references/social-assets.md`.
+3. **Wait for an explicit "sì"**, then the real call with the same arguments and the `confirmationToken` (same rules as the write protocol above).
+4. If the dry run is refused, show every file with its reason and drop or fix the refused ones, then dry-run again:
+   - `VIDEO_HDR`: the video is HDR and Meta rejects it. Explain it and give the fix from the "HDR videos" section of `references/social-assets.md`: only the colour tag is wrong, so it is re-tagged as SDR BT.709 with the ffmpeg command given there (never an HDR→SDR colour conversion, which changes the tints). The user runs it on their own computer; you cannot.
+   - `ALREADY_EXISTS`: the file is already in Storage; nothing is overwritten. Give the user the existing URL (it can be used for the post as it is).
+5. The real call uploads one file at a time and stops at the first failure: report what was uploaded and what was not, and dry-run again for the rest (the uploaded ones will show as already existing).
+6. **Hand the URLs back**, one per file, ready to paste into the Metricool posts. Remind the user that the files can be deleted from Storage once Metricool has copied them (every post created, its media pointing to `static.metricool.com`). You cannot delete them: the cleanup is manual, with `normalize_data.py cleanup-old-files --orphans` in the scripts repo (dry run first, then `--apply`; commands and the warning in the "Cleanup" section of `references/social-assets.md`). Because that script lists every unreferenced file, the user must check that no scheduled post still needs the files before `--apply`.
 
 ## Recap template (Italian)
 

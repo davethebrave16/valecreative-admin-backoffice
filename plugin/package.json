@@ -1,6 +1,6 @@
 {
 	"name": "valecreative-assistant-runtime",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"private": true,
 	"type": "module",
 	"description": "Runtime dependencies of the bundled MCP server in server/. Kept equal to mcp-server/package.json dependencies (test:plugin-deps).",

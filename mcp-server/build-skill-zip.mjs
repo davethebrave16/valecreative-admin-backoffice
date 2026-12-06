@@ -17,7 +17,9 @@ const description = field('description')
 if (name !== FOLDER) throw new Error(`SKILL.md name "${name}" must equal the folder name "${FOLDER}"`)
 if (!description) throw new Error('SKILL.md has no description')
 if (description.length > 1024) throw new Error(`description is ${description.length} characters (claude.ai allows 1024)`)
-if (/\bDavid\b/.test(skill + readFileSync(join(SKILL_DIR, 'references/tone.md'), 'utf8'))) throw new Error('the skill must stay person-neutral: found "David"')
+for (const file of ['SKILL.md', ...readdirSync(join(SKILL_DIR, 'references')).map((f) => `references/${f}`)]) {
+	if (/\bDavid\b/.test(readFileSync(join(SKILL_DIR, file), 'utf8'))) throw new Error(`the skill must stay person-neutral: found "David" in ${file}`)
+}
 
 const files = {}
 const add = (dir, prefix) => {

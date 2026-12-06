@@ -3,12 +3,12 @@
 	"name": "valecreative-assistant",
 	"display_name": "ValeCreative Assistant",
 	"version": "__VERSION__",
-	"description": "Loads artworks from the shared Google Drive folder into the ValeCreative backoffice and organises series. Proposes texts and writes only what the user approves; never publishes, never deletes.",
-	"long_description": "Local MCP server for the ValeCreative backoffice (artworks and series only). It reads images from one shared Google Drive folder and creates or updates artworks and series in Firestore and Storage. Every write needs a dry run and the user's explicit approval of an exact recap. It never publishes the site and never deletes anything. Needs the assistant's own service account key (a JSON file kept outside any repository).",
+	"description": "Loads artworks from the shared Google Drive folder into the ValeCreative backoffice, organises series and uploads social media files to Storage for Metricool. Proposes texts and writes only what the user approves; never publishes, never deletes.",
+	"long_description": "Local MCP server for the ValeCreative backoffice (artworks, series and social media files only). It reads images from one shared Google Drive folder and creates or updates artworks and series in Firestore and Storage, and uploads images and MP4 videos from one local social folder to Storage (social/<YYYY-MM>/) so Metricool can fetch them by URL. Every write needs a dry run and the user's explicit approval of an exact recap. It never publishes the site and never deletes anything. Needs the assistant's own service account key (a JSON file kept outside any repository).",
 	"author": {
 		"name": "ValeCreative"
 	},
-	"keywords": ["valecreative", "artworks", "series", "firebase", "google-drive"],
+	"keywords": ["valecreative", "artworks", "series", "social", "firebase", "google-drive"],
 	"server": {
 		"type": "node",
 		"entry_point": "server/index.js",
@@ -23,6 +23,7 @@
 				"ASSISTANT_ADMIN_ID": "${user_config.assistant_admin_id}",
 				"BACKOFFICE_BASE_URL": "${user_config.backoffice_url}",
 				"SITE_BASE_URL": "${user_config.site_url}",
+				"SOCIAL_SOURCE_DIR": "${user_config.social_source_dir}",
 				"DRY_RUN": "${user_config.dry_run}"
 			}
 		}
@@ -41,7 +42,8 @@
 		{ "name": "create_series", "description": "Write: create a series (dry run + approval)" },
 		{ "name": "update_series", "description": "Write: change a series (dry run + approval)" },
 		{ "name": "set_series_artworks", "description": "Write: link or unlink artworks of a series (dry run + approval)" },
-		{ "name": "set_featured_artwork", "description": "Write: set a series' featured artwork (dry run + approval)" }
+		{ "name": "set_featured_artwork", "description": "Write: set a series' featured artwork (dry run + approval)" },
+		{ "name": "upload_social_assets", "description": "Write: upload social media images/videos to Storage for Metricool (dry run + approval)" }
 	],
 	"compatibility": {
 		"platforms": ["__PLATFORM__"],
@@ -90,6 +92,12 @@
 			"type": "string",
 			"title": "Site URL (optional)",
 			"description": "Used to check whether a page is already live. Leave empty for https://valentinadamiano.it.",
+			"required": false
+		},
+		"social_source_dir": {
+			"type": "directory",
+			"title": "Social media folder (optional)",
+			"description": "Local folder with one sub-folder per month (YYYY-MM) holding the files to upload for Metricool. Leave empty for ~/Workspace/valecreative/social.",
 			"required": false
 		},
 		"dry_run": {

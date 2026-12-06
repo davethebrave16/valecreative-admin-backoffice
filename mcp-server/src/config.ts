@@ -35,6 +35,7 @@ const schema = z.object({
 	SITE_BASE_URL: url.default('https://valentinadamiano.it'),
 	AUDIT_LOG_PATH: z.string().min(1).default('~/.config/valecreative/audit-log.jsonl'),
 	DRIVE_IMPORTS_PATH: z.string().min(1).default('~/.config/valecreative/drive-imports.jsonl'),
+	SOCIAL_SOURCE_DIR: z.string().min(1).default('~/Workspace/valecreative/social'),
 	ASSISTANT_ADMIN_ID: z.string().min(1).default('claude-assistant'),
 	DRY_RUN: booleanString,
 	CONFIRMATION_TTL_SECONDS: z.coerce.number().int().min(1).max(86400).default(900),
@@ -52,6 +53,8 @@ export interface Config {
 	auditLogPath: string
 	/** Persistent Drive file → artwork mapping (outside the repo). */
 	driveImportsPath: string
+	/** Local folder with the social media files; upload_social_assets reads <dir>/<YYYY-MM>/ only. */
+	socialSourceDir: string
 	assistantAdminId: string
 	dryRun: boolean
 	/** Validity of a write confirmationToken (D11). */
@@ -164,6 +167,7 @@ export const loadConfig = (): Config => {
 		siteBaseUrl: env.SITE_BASE_URL,
 		auditLogPath: resolve(PACKAGE_ROOT, expandHome(env.AUDIT_LOG_PATH)),
 		driveImportsPath: resolve(expandHome(env.DRIVE_IMPORTS_PATH)),
+		socialSourceDir: resolve(expandHome(env.SOCIAL_SOURCE_DIR)),
 		assistantAdminId: env.ASSISTANT_ADMIN_ID,
 		dryRun: env.DRY_RUN,
 		confirmationTtlSeconds: env.CONFIRMATION_TTL_SECONDS,

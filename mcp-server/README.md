@@ -1,6 +1,6 @@
 # ValeCreative Assistant
 
-A local MCP server plus a Claude skill, packaged as one plugin. It creates and updates **artworks and series** in Firestore/Storage from images in a shared Google Drive folder, so the user only reviews in the backoffice and presses Publish. Design and decisions: [`PLAN.md`](PLAN.md).
+A local MCP server plus a Claude skill, packaged as one plugin. It creates and updates **artworks and series** in Firestore/Storage from images in a shared Google Drive folder, so the user only reviews in the backoffice and presses Publish. It also uploads **social media files** (images and MP4 videos) from a local folder to `social/<YYYY-MM>/` in Storage, so Metricool can fetch them by URL (§10). Design and decisions: [`PLAN.md`](PLAN.md).
 
 ```
 mcp-server/   source, tests, build         (this folder)
@@ -42,6 +42,7 @@ cp .env.example .env     # then edit
 | `GOOGLE_APPLICATION_CREDENTIALS` | absolute path of the key from §2 (`~` is expanded) |
 | `DRIVE_FOLDER_ID` | folder from §3 |
 | `BACKOFFICE_BASE_URL`, `SITE_BASE_URL` | links in tool output; the site is also used to detect whether a page is live |
+| `SOCIAL_SOURCE_DIR` | local folder with one `YYYY-MM` sub-folder per month for `upload_social_assets`; default `~/Workspace/valecreative/social` (`~` is expanded) |
 | `AUDIT_LOG_PATH` | default `~/.config/valecreative/audit-log.jsonl` |
 | `DRIVE_IMPORTS_PATH` | default `~/.config/valecreative/drive-imports.jsonl` |
 | `DRY_RUN` | **default `true`**. `false` allows real writes (and only after the approval gate) |
@@ -121,13 +122,14 @@ npm run build:skill-zip   # dist-skill/valecreative-assistant.zip
 | Assistant admin id | `ASSISTANT_ADMIN_ID` | e.g. `claude-assistant:david` |
 | Backoffice URL | `BACKOFFICE_BASE_URL` | required by the server (links in tool output) |
 | Site URL (optional) | `SITE_BASE_URL` | empty → `https://valentinadamiano.it` |
+| Social media folder (optional, folder picker) | `SOCIAL_SOURCE_DIR` | empty → `~/Workspace/valecreative/social` |
 | Dry run only | `DRY_RUN` | **default on**; turn off to allow real writes (each still needs a dry run + approval) |
 
 The server takes these as environment variables, **in addition to** the `.env` lookup of §4 and with the same validation and refusals; a setting left empty (or an unreplaced `${user_config.…}`) is treated as not set. The audit log and the Drive → artwork map default to `~/.config/valecreative/` (on Windows `%USERPROFILE%\.config\valecreative\`), so they survive extension updates. A fresh install on a new machine starts with an empty Drive map: run the `reconcile` step once (`npm run reconcile -- --write`, from a checkout, with that machine's `~/.config/valecreative/drive-imports.jsonl`) or copy the file over, otherwise already-imported Drive files show up as new.
 
 **Skill.** `dist-skill/valecreative-assistant.zip`: top level folder `valecreative-assistant/` with `SKILL.md` and `references/tone.md` (the folder name equals `name:`). Upload it in claude.ai → Customize → Skills → Upload. It is built from the same `plugin/skills/` files the Claude Code plugin uses, is person-neutral ("the user", conversation in Italian) and does not assume Claude Code. The build fails if the description exceeds 1024 characters or the name differs from the folder.
 
-**Permissions.** In the desktop app keep the eight write tools on *ask every time* (never *always allow*) in the extension's per-tool permissions; the six read tools can be allowed freely. The wording of that setting in the UI is not verified here. The server's dry-run gate stays the first lock either way.
+**Permissions.** In the desktop app keep the nine write tools on *ask every time* (never *always allow*) in the extension's per-tool permissions; the six read tools can be allowed freely. The wording of that setting in the UI is not verified here. The server's dry-run gate stays the first lock either way.
 
 ## 7. Permissions: write tools = "ask every time"
 
@@ -144,7 +146,8 @@ Set these to **ask every time** — **never "always allow"**. In Claude Code, `/
 			"mcp__plugin_valecreative-assistant_valecreative__create_series",
 			"mcp__plugin_valecreative-assistant_valecreative__update_series",
 			"mcp__plugin_valecreative-assistant_valecreative__set_series_artworks",
-			"mcp__plugin_valecreative-assistant_valecreative__set_featured_artwork"
+			"mcp__plugin_valecreative-assistant_valecreative__set_featured_artwork",
+			"mcp__plugin_valecreative-assistant_valecreative__upload_social_assets"
 		],
 		"allow": [
 			"mcp__plugin_valecreative-assistant_valecreative__list_taxonomies",
@@ -175,9 +178,24 @@ The server already refuses any write not approved through a dry run (`CONFIRMATI
 4. Still with `DRY_RUN=true`, run the create → import → attach flow for one image and read the recap.
 5. Only then `DRY_RUN=false`, and approve each write with an explicit "sì".
 
+## 10. Social media files for Metricool (`upload_social_assets`)
+
+Storage is only a bridge: Metricool copies each file when a post is created, then the file is no longer needed. Until now the files were uploaded by hand to `social/<YYYY-MM>/` in the Firebase console; this tool does the same, under the same write gate (dry run → exact recap → explicit "sì" → real call).
+
+- **Input:** `files` (names only, up to 20) and `month` (`YYYY-MM`, default the current month).
+- **Source:** `<SOCIAL_SOURCE_DIR>/<YYYY-MM>/` (§4). Names with a path, `..`, an absolute path, a folder, or a symlink that resolves outside that month folder are refused; the folder itself must not be a link out of the source folder.
+- **Destination:** only `social/<YYYY-MM>/<same file name>`; never `artworks/` or anything else. The name is kept and must be lowercase letters, digits, `-`, `_`, `.` (starting with a letter or digit), up to 100 characters.
+- **Types and limits:** `.jpg`/`.jpeg`/`.png` up to 20 MB, `.mp4` up to 300 MB, uploaded with the right content type. The first bytes must match the extension (a PNG renamed `.jpg` or a QuickTime `.mov` renamed `.mp4` is refused).
+- **HDR check (videos):** the MP4 `colr` atom of the first video track is read in pure JS (`src/colr.ts`: only box headers and `moov`, never the media data, no ffmpeg). BT.2020 primaries (9), or a PQ (16) or HLG (18) transfer → `VIDEO_HDR`, because Meta rejects HDR video; the refusal points to `references/social-assets.md` of the skill (specs, the exact ffmpeg re-tag command, cleanup). No `colr` (or an ICC-only one) → `VIDEO_COLOR_UNKNOWN` warning, not a refusal.
+- **No overwrite:** an existing object is refused with `ALREADY_EXISTS` and its existing URL is returned; the upload also carries an `ifGenerationMatch: 0` precondition, and the service account (Object Creator + Viewer, §2) cannot overwrite anyway.
+- **Upload:** `Cache-Control: public, max-age=31536000, immutable`, a download token, then an anonymous GET of the URL checks status, content type, size and md5 before the URL is returned (`UPLOAD_VERIFICATION_FAILED` otherwise; its timeout grows with the file size).
+- **One dry run for the batch:** the recap lists each file (name, size, type, destination, HDR verdict). If any file is refused the whole dry run is refused, no token is issued, and `details.files` gives every file's verdict, so the refused ones can be dropped and the dry run repeated. The token covers exactly that list and month, and the real call also checks that every file is still byte-identical to what was shown. The real call uploads one by one, **stops at the first failure** and reports what was uploaded (`UPLOAD_FAILED`; the uploaded ones then show as `ALREADY_EXISTS` in the next dry run).
+- **Output:** the public URL of each file, ready for the Metricool posts. One audit-log line per file (dry runs and real uploads).
+- **No delete tool.** Cleanup of `social/` stays manual once Metricool has copied the files with `normalize_data.py cleanup-old-files --orphans` in `valecreative-firebase-set-scripts` (dry run first, then `--apply`; it lists `social/` files because it treats every unreferenced file as an orphan, so check that no scheduled post still needs them). Commands in `plugin/skills/valecreative-assistant/references/social-assets.md`.
+
 ## Other commands
 
 ```bash
-npm run test:unit      # fast tests (smoke, parity, confirmations, download check, chunking, plugin deps)
-npm run test:emulator  # artwork and series flows against the Firebase emulators (Drive is read for real)
+npm run test:unit      # fast tests (smoke, parity, confirmations, download check, chunking, plugin deps, config, MP4 colr parser, social rules)
+npm run test:emulator  # artwork, series and social upload flows against the Firebase emulators (Drive is read for real by the artwork flow)
 ```
