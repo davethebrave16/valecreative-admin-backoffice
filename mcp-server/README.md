@@ -10,7 +10,10 @@ In Claude Code / Claude desktop, set these tools to **ask every time** — **nev
 - `update_artwork`
 - `import_image_from_drive`
 - `attach_artwork_image`
-- (series write tools, when they exist)
+- `create_series`
+- `update_series`
+- `set_series_artworks`
+- `set_featured_artwork`
 
 The server already refuses any write that was not approved through a dry run (decision D11, `CONFIRMATION_REQUIRED`), but the permission prompt is the second lock: it is where David sees and approves each real call. Read tools (`list_taxonomies`, `find_artwork`, `get_artwork`, `get_series`, `list_drive_images`, `preview_drive_image`) can stay on "allow".
 

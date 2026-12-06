@@ -25,6 +25,10 @@ export interface ArtworkInput {
 	support?: string | null
 	description?: string | null
 	descriptionEn?: string | null
+	/** Never accepted: listed so that passing them is refused explicitly instead of silently ignored. */
+	isHero?: boolean
+	isIntro?: boolean
+	showOnAboutPage?: boolean
 }
 
 export interface Adjustment {
@@ -120,7 +124,10 @@ export const validateArtwork = (
 		else clean.set.price = input.price
 	}
 
-	// flags: only `featured` is accepted; the rest are forced to false on create by the caller.
+	// flags: only `featured` is accepted; the single-artwork flags are out of scope and refused explicitly.
+	for (const flag of ['isHero', 'isIntro', 'showOnAboutPage'] as const) {
+		if (input[flag] !== undefined) fail(flag, 'cannot be set by the assistant (single-artwork homepage/about flags): set it in the backoffice')
+	}
 	if (input.featured !== undefined) clean.set.featured = input.featured
 
 	// dimensions

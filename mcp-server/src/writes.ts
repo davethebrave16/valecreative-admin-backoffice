@@ -1,4 +1,4 @@
-import { DocumentReference, FieldValue } from 'firebase-admin/firestore'
+import { DocumentReference, FieldValue, type DocumentData, type Firestore, type UpdateData } from 'firebase-admin/firestore'
 import { z } from 'zod'
 import type { Config } from './config.js'
 
@@ -36,4 +36,36 @@ export const printable = (value: unknown, assistantAdminId: string): unknown => 
 		return out
 	}
 	return value
+}
+
+export interface WriteOp {
+	ref: DocumentReference
+	data: Record<string, unknown>
+}
+
+// Firestore allows at most 500 operations per batch (same limit as SeriesArtworksModal).
+export const BATCH_LIMIT = 500
+
+export const chunkOps = <T>(ops: T[], size: number = BATCH_LIMIT): T[][] => {
+	const chunks: T[][] = []
+	for (let i = 0; i < ops.length; i += size) chunks.push(ops.slice(i, i + size))
+	return chunks
+}
+
+// Commits the updates in sequential batches of at most 500. Not atomic across batches (same as the backoffice
+// modal): if a later batch fails the earlier ones stay committed, and the error says how many were.
+export const commitInChunks = async (db: Firestore, ops: WriteOp[], size: number = BATCH_LIMIT): Promise<number> => {
+	const chunks = chunkOps(ops, size)
+	let committed = 0
+	for (const chunk of chunks) {
+		const batch = db.batch()
+		for (const op of chunk) batch.update(op.ref, op.data as UpdateData<DocumentData>)
+		try {
+			await batch.commit()
+		} catch (error) {
+			throw new Error(`Batch ${committed + 1} of ${chunks.length} failed after ${committed} committed (${committed * size} writes already applied): ${error instanceof Error ? error.message : String(error)}`)
+		}
+		committed++
+	}
+	return committed
 }

@@ -8,6 +8,7 @@ import { registerArtworkWriteTools } from './tools/artworkWrites.js'
 import { registerImageTools } from './tools/images.js'
 import { registerDriveTools } from './tools/drive.js'
 import { registerSeriesReadTools } from './tools/series.js'
+import { registerSeriesWriteTools } from './tools/seriesWrites.js'
 import { registerTaxonomyTools } from './tools/taxonomies.js'
 
 const SERVER_NAME = 'valecreative-assistant'
@@ -46,13 +47,14 @@ const main = async (): Promise<void> => {
 
 	const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION })
 
-	// Phase 3: read tools. Phase 4: artwork write tools. Series write tools arrive in Phase 5.
+	// Phase 3: read tools. Phase 4: artwork write tools. Phase 5: series write tools.
 	registerTaxonomyTools(server, config)
 	registerArtworkReadTools(server, config)
 	registerSeriesReadTools(server, config)
 	registerDriveTools(server, config)
 	registerArtworkWriteTools(server, config)
 	registerImageTools(server, config)
+	registerSeriesWriteTools(server, config)
 	// D6/D8/D10: no publish tool, no delete tool, no generic "write document" tool.
 
 	await server.connect(new StdioServerTransport())

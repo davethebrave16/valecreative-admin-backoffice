@@ -95,6 +95,12 @@ check('validation lists every problem', () => {
 const missingRef = await w('create_artwork', { ...base, title: 'Altro', techniqueId: 'nope' })
 check('unknown technique is refused', () => assert.equal(missingRef.code, 'VALIDATION_FAILED'))
 
+const flagged = await w('create_artwork', { ...base, title: 'Con bandiera', isHero: true })
+check('isHero / isIntro / showOnAboutPage are refused, never silently ignored', () => {
+	assert.equal(flagged.code, 'VALIDATION_FAILED')
+	assert.ok(flagged.details.fields.some((f: { field: string }) => f.field === 'isHero'))
+})
+
 console.log('write gate (D11)')
 const gateArgs = { ...base, title: 'Opera con cancello', slug: 'opera-con-cancello' }
 const noToken = await call('create_artwork', gateArgs)
