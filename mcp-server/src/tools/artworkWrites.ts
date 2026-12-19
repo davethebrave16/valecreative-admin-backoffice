@@ -9,7 +9,7 @@ import { getDb } from '../firebase.js'
 import { backofficeUrl } from '../links.js'
 import { idOf, serializeDoc } from '../serialize.js'
 import { checkPageStatus } from '../site.js'
-import { AVAILABILITIES, ORIGINS, validateArtwork, type ArtworkInput, type FieldError } from '../validation/artwork.js'
+import { AVAILABILITIES, COVER_ALT_MAX_LENGTH, ORIGINS, validateArtwork, type ArtworkInput, type FieldError } from '../validation/artwork.js'
 import { issueConfirmation, normalizePayload, spendConfirmation, verifyConfirmation } from '../confirmations.js'
 import { CONFIRMATION_TOKEN_FIELD, dryRunArtworkId, parseDryRunArtworkId, printable, stampCreate, stampUpdate } from '../writes.js'
 import { registerImageAttachTool } from './images.js'
@@ -160,11 +160,12 @@ export const registerArtworkWriteTools = (server: McpServer, config: Config): vo
 		{
 			title: 'Update an artwork (partial)',
 			description:
-				'Changes only the fields you pass (same validation as create). Rules: the slug of an artwork that is already live on the public site can NOT be changed (SLUG_CHANGE_ON_PUBLISHED; if the site cannot be reached the change is refused too, SLUG_STATUS_UNKNOWN). Moving an artwork from one series to another needs `confirmMoveFromSeries: true` (otherwise NEEDS_CONFIRMATION names the current series). Pass null (or "") to remove an optional field. Cannot touch images (use attach_artwork_image) or the hero/intro/about-page flags.',
+				'Changes only the fields you pass (same validation as create). Rules: the slug of an artwork that is already live on the public site can NOT be changed (SLUG_CHANGE_ON_PUBLISHED; if the site cannot be reached the change is refused too, SLUG_STATUS_UNKNOWN). Moving an artwork from one series to another needs `confirmMoveFromSeries: true` (otherwise NEEDS_CONFIRMATION names the current series). Pass null (or "") to remove an optional field. Cannot change image files (use attach_artwork_image) or the hero/intro/about-page flags. The one image field it edits is the alt text of the existing cover, with `coverAlt`: a single Italian sentence describing what is visible (NO_COVER_IMAGE if the artwork has no cover; gallery images are not covered).',
 			inputSchema: {
 				id: z.string().describe('Artwork id'),
 				...artworkFields,
 				titleEn: updatableTitleEn,
+				coverAlt: z.string().optional().describe(`Alt text of the existing cover image: a single Italian sentence describing what is visible, at most ${COVER_ALT_MAX_LENGTH} characters. Cannot be empty.`),
 				confirmMoveFromSeries: z.boolean().optional().describe('Set only after David confirmed moving the artwork out of its current series'),
 				dryRun: DRY_RUN_FIELD,
 				confirmationToken: CONFIRMATION_TOKEN_FIELD,
@@ -185,6 +186,9 @@ export const registerArtworkWriteTools = (server: McpServer, config: Config): vo
 
 			const { errors, clean } = validateArtwork(fields, 'update', { currentYear: new Date().getFullYear(), currentAvailability: snap.get('availability') as ArtworkAvailability })
 			if (errors.length > 0) throw validationRefusal(errors)
+
+			const cover = snap.get('coverImage') as { original?: string; alt?: string } | undefined
+			if (clean.coverAlt !== undefined && !cover?.original) throw new RefusalError(refuse('NO_COVER_IMAGE'))
 
 			// D7: the slug of live content is frozen. Artworks have no `published` flag, so "live" = the page exists.
 			const newSlug = requestedSlug === undefined ? undefined : requestedSlug.trim()
@@ -226,11 +230,14 @@ export const registerArtworkWriteTools = (server: McpServer, config: Config): vo
 				if (JSON.stringify(current[key] ?? null) !== JSON.stringify(plainNew(key))) changes.push({ field: key, from: current[key] ?? null, to: plainNew(key) })
 			}
 			for (const key of clean.unset) if (current[key] !== undefined) changes.push({ field: key, from: current[key], to: '(removed)' })
+			if (clean.coverAlt !== undefined && clean.coverAlt !== cover?.alt) changes.push({ field: 'coverImage.alt', from: cover?.alt ?? null, to: clean.coverAlt })
 			if (changes.length === 0) return ok({ id, changed: false, note: 'Nothing to change: the artwork already has these values.' })
 
 			const update: Record<string, unknown> = {}
 			for (const change of changes) {
-				if (clean.unset.includes(change.field)) update[change.field] = FieldValue.delete()
+				// A dotted path: update() writes that nested field only, the rest of coverImage stays as it is.
+				if (change.field === 'coverImage.alt') update[change.field] = clean.coverAlt
+				else if (clean.unset.includes(change.field)) update[change.field] = FieldValue.delete()
 				else if (change.field === 'techniqueId') update.techniqueId = refFor(db, 'techniques', String(clean.set.techniqueId))
 				else if (change.field === 'seriesId') update.seriesId = refFor(db, 'series', String(clean.set.seriesId))
 				else update[change.field] = clean.set[change.field]

@@ -25,6 +25,8 @@ export interface ArtworkInput {
 	support?: string | null
 	description?: string | null
 	descriptionEn?: string | null
+	/** Update only: the alt text of the existing cover (`coverImage.alt`). */
+	coverAlt?: string
 	/** Never accepted: listed so that passing them is refused explicitly instead of silently ignored. */
 	isHero?: boolean
 	isIntro?: boolean
@@ -42,8 +44,12 @@ export interface CleanArtwork {
 	set: Record<string, unknown>
 	/** Optional fields to remove (update only). */
 	unset: string[]
+	/** New `coverImage.alt`: kept apart from `set` because it is nested; the caller checks there is a cover. */
+	coverAlt?: string
 	adjustments: Adjustment[]
 }
+
+export const COVER_ALT_MAX_LENGTH = 250
 
 const OPTIONAL_TEXT = ['titleEn', 'support', 'description', 'descriptionEn'] as const
 const isBlank = (value: unknown): boolean => value === null || (typeof value === 'string' && value.trim() === '')
@@ -75,6 +81,14 @@ export const validateArtwork = (
 		if (isBlank(value)) {
 			if (mode === 'update') clean.unset.push(field)
 		} else clean.set[field] = String(value).trim()
+	}
+
+	// cover alt text: never removed, only replaced
+	if (input.coverAlt !== undefined) {
+		const alt = input.coverAlt.trim()
+		if (alt === '') fail('coverAlt', 'cannot be empty')
+		else if (alt.length > COVER_ALT_MAX_LENGTH) fail('coverAlt', `must be at most ${COVER_ALT_MAX_LENGTH} characters (it is ${alt.length})`)
+		else clean.coverAlt = alt
 	}
 
 	// year

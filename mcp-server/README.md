@@ -193,9 +193,13 @@ Storage is only a bridge: Metricool copies each file when a post is created, the
 - **Output:** the public URL of each file, ready for the Metricool posts. One audit-log line per file (dry runs and real uploads).
 - **No delete tool.** Cleanup of `social/` stays manual once Metricool has copied the files with `normalize_data.py cleanup-old-files --orphans` in `valecreative-firebase-set-scripts` (dry run first, then `--apply`; it lists `social/` files because it treats every unreferenced file as an orphan, so check that no scheduled post still needs them). Commands in `plugin/skills/valecreative-assistant/references/social-assets.md`.
 
+## 11. Editing the cover alt text (`update_artwork.coverAlt`)
+
+`update_artwork` takes an optional `coverAlt`: the alt text of the artwork's existing cover, one Italian sentence describing what is visible (trimmed, 1–250 characters). Only `coverImage.alt` is written; the file, its URL, size, BlurHash and `uploadedAt` stay as they are, so nothing is re-imported and no Storage folder is orphaned. It goes through the same dry run (`coverImage.alt: from → to`) and `confirmationToken` as every write, and stamps `updatedAt` / `updatedByAdmin`. An artwork without a cover is refused with `NO_COVER_IMAGE`; an unchanged value writes nothing. Gallery images are not covered (edit them in the backoffice). Like any change, it reaches the site at the next Publish.
+
 ## Other commands
 
 ```bash
-npm run test:unit      # fast tests (smoke, parity, confirmations, download check, chunking, plugin deps, config, MP4 colr parser, social rules)
-npm run test:emulator  # artwork, series and social upload flows against the Firebase emulators (Drive is read for real by the artwork flow)
+npm run test:unit      # fast tests (artwork validation, smoke, parity, confirmations, download check, chunking, plugin deps, config, MP4 colr parser, social rules)
+npm run test:emulator  # artwork, series, social upload and cover alt flows against the Firebase emulators (Drive is read for real by the artwork flow)
 ```

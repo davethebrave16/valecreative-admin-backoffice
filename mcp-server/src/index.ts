@@ -13,7 +13,7 @@ import { registerSocialTools } from './tools/social.js'
 import { registerTaxonomyTools } from './tools/taxonomies.js'
 
 const SERVER_NAME = 'valecreative-assistant'
-const SERVER_VERSION = '0.2.0'
+const SERVER_VERSION = '0.3.0'
 
 // stdout is the MCP protocol channel: every diagnostic goes to stderr. The exit waits for the stderr write to be
 // flushed (a pipe can lose it on an immediate process.exit), so a startup failure is always visible to the client.

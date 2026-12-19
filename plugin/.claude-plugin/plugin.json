@@ -1,6 +1,6 @@
 {
 	"name": "valecreative-assistant",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"description": "Loads artworks from the shared Google Drive folder into the ValeCreative backoffice, organises series and uploads social media files for Metricool. Proposes texts, writes only what the user approves, never publishes, never deletes.",
 	"author": {
 		"name": "ValeCreative"

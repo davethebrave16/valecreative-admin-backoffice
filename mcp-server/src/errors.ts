@@ -8,6 +8,7 @@ export type RefusalCode =
 	| 'SLUG_TAKEN'
 	| 'VALIDATION_FAILED'
 	| 'NOT_FOUND'
+	| 'NO_COVER_IMAGE'
 	| 'FEATURED_NOT_IN_SERIES'
 	| 'DRIVE_ACCESS_DENIED'
 	| 'UNSUPPORTED_OPERATION'
@@ -79,6 +80,10 @@ const DEFAULTS: Record<RefusalCode | ConfirmationCode | WarningCode, Explanation
 	NOT_FOUND: {
 		reason: 'No record matches the given id or slug.',
 		howToProceed: 'Check the id/slug, or search with find_artwork / list_taxonomies.',
+	},
+	NO_COVER_IMAGE: {
+		reason: 'This artwork has no cover image, so there is no cover alt text to change.',
+		howToProceed: 'Add a cover first (import_image_from_drive, then attach_artwork_image, which takes the alt text).',
 	},
 	FEATURED_NOT_IN_SERIES: {
 		reason: 'The featured artwork of a series must belong to that series.',

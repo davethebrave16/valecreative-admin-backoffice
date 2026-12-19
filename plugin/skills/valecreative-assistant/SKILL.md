@@ -64,6 +64,8 @@ Batching: at most ~10 artworks per confirmation round, to keep recaps readable.
 
 `get_artwork` / `get_series` first, then `update_artwork` / `update_series` with only the changed fields, using the write protocol. Say which fields change (the dry run lists `from` → `to`).
 
+The **alt text of an existing cover** is edited with `update_artwork.coverAlt`: never re-import or re-attach the image for that. Write it following `references/tone.md` §5 (one Italian sentence describing what is visible, at most 250 characters), looking at the picture or asking the user what it shows, never guessing from the title. Show the recap with old → new alt and wait for an explicit "sì" (write protocol above). `NO_COVER_IMAGE` means the artwork has no cover yet: say so. The alt of gallery images cannot be changed here: the user does it in the backoffice.
+
 ## Social media assets
 
 **Read `references/social-assets.md` before working on social files** (file specs, the HDR fix with the exact ffmpeg command, cleanup commands). Use `upload_social_assets` **only when the user asks to upload social media files** (images or MP4 videos for Instagram, Facebook… posts). Storage is only a bridge: Metricool copies each file when the post is created, it does not publish anything by itself.
